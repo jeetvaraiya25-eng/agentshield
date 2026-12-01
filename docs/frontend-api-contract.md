@@ -14,7 +14,7 @@ The default CORS origin is `http://localhost:3000`. Browser requests that send c
 
 Human session cookies are for the dashboard and management APIs: agents, policies, approvals, audit logs, the dashboard, and human action reads.
 
-Agent API keys are for agent-side calls: `POST /actions` and `POST /actions/{action_id}/execute`. Send the key as `Authorization: Bearer <api_key>`. Do not use an agent API key as the browser dashboard login. Those human endpoints ignore the bearer key and return **401** when the session cookie is missing.
+Agent API keys are for agent-side calls: `POST /actions`, `GET /actions/{action_id}/status`, and `POST /actions/{action_id}/execute`. Send the key as `Authorization: Bearer <api_key>`. Do not use an agent API key as the browser dashboard login. Those human endpoints ignore the bearer key and return **401** when the session cookie is missing. A human session cookie alone cannot call the agent status route.
 
 ## Session cookies and CSRF
 
@@ -216,7 +216,39 @@ A success **200** is `ExecutionRead`: `action_request_id`, `decision`, `approval
 | Simulator failure | 502 | `failed` |
 | Uncertain outcome or database error | 503 | `unknown` or `executing` |
 
-Do not poll this route to wait for approval. Each pending call writes an audit row, and a later call runs the simulator once the approval is usable. An agent-authenticated status read is not implemented.
+Do not poll this route to wait for approval. Each pending call writes an audit row, and a later call runs the simulator once the approval is usable. Poll `GET /actions/{action_id}/status` instead.
+
+## Agent action status
+
+`GET /actions/{action_id}/status` uses the agent API key. It is not a human dashboard call. A session cookie without that key returns **401** `Authentication is required.` An invalid or revoked key returns **401** `Invalid API key.`
+
+The route loads the action only when both the action id and the agent id match the authenticated credential. A missing id and another agent's id return the same **404** `Action not found.` An inactive agent receives **403** `This agent is inactive.` for its own action. That check happens after the lookup, so an inactive agent also receives the same **404** for a missing id and another agent's id.
+
+```json
+{
+  "action_request_id": "91b0e2aa-4c55-4a1d-8e20-77a1c0d9b314",
+  "decision": "REQUIRE_APPROVAL",
+  "action_status": "pending_approval",
+  "approval_status": "pending",
+  "approval_effectively_expired": false,
+  "pending_expires_at": "2026-12-02T12:00:00Z",
+  "expires_at": null,
+  "execution_status": "not_started",
+  "execution_claimed_at": null,
+  "executed_at": null,
+  "execution_result": null
+}
+```
+
+`decision` is `ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`. Any other stored decision, including null, is returned as null. `action_status` is `allowed`, `blocked`, `pending_approval`, `approved`, or `rejected`. `approval_status` is `pending`, `approved`, or `rejected`, or null when no approval exists. `execution_status` is `not_started`, `executing`, `succeeded`, `failed`, `prevented`, or `unknown`. Any other stored lifecycle, approval, or execution value is returned as `unrecognized`. The stored row is not rewritten.
+
+Approval windows match the human action read. No approval leaves all four approval fields null. A pending approval is expired at its exact deadline. An approved approval is expired at `expires_at`, and a missing `expires_at` is expired. A rejected approval is not expired. An unrecognized approval is not a usable approval: `approval_effectively_expired` is true.
+
+`execution_result` uses the same allowlist as the human action read. The raw stored object is not returned. A status response does not include the tool name, action name, resource, arguments, reviewer, comment, user id, request hash, credential, or exception text.
+
+This route only reports stored state. It does not execute a tool, claim execution, recover a stale `executing` row, change an action or approval, or write an audit event. A successful status response does not authorize execution. `POST /actions/{action_id}/execute` checks the credential, agent, policy, request hash, and approval again before calling a simulator.
+
+A null decision, an `unrecognized` status, or a combination that does not describe a usable approval must be treated as not executable by a future SDK. Do not use `POST /actions/{action_id}/execute` to poll for approval.
 
 ## Audit logs
 

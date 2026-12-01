@@ -759,3 +759,78 @@ def test_dashboard_counts_and_human_action_fields_stay_owner_scoped():
     assert viewed.json()["approval_effectively_expired"] is True
     assert "pg-result-secret" not in viewed.text
     assert intruder.get(f"/actions/{action_id}").status_code == 404
+
+
+def test_agent_status_is_owner_key_scoped_and_read_only():
+    from datetime import datetime, timedelta, timezone
+
+    owner = TestClient(app)
+    intruder = TestClient(app)
+    owner_account = _register(owner, "Status Owner")
+    intruder_account = _register(intruder, "Status Intruder")
+    created = _create_agent(owner, owner_account, "status-pg")
+    other = _create_agent(intruder, intruder_account, "status-other")
+    _create_policy(owner, owner_account, created["id"], "payments", "charge", "REQUIRE_APPROVAL")
+    _create_policy(intruder, intruder_account, other["id"], "email", "send", "ALLOW")
+    submitted = _submit(created["api_key"], created["id"], "payments", "charge")
+    assert submitted.status_code == 201, submitted.text
+    foreign = _submit(other["api_key"], other["id"], "email", "send")
+    action_id = submitted.json()["id"]
+    anonymous = TestClient(app).get(f"/actions/{action_id}/status")
+    session_only = owner.get(f"/actions/{action_id}/status")
+    assert anonymous.status_code == 401
+    assert session_only.status_code == 401
+    missing = TestClient(app).get(f"/actions/{uuid.uuid4()}/status", headers=bearer(created["api_key"]))
+    hidden = TestClient(app).get(f"/actions/{action_id}/status", headers=bearer(other["api_key"]))
+    assert missing.status_code == 404
+    assert hidden.status_code == 404
+    assert missing.json() == hidden.json()
+    assert SessionLocal is not None
+    boundary = datetime.now(timezone.utc) - timedelta(hours=24)
+    with SessionLocal() as db:
+        approval = db.scalar(select(Approval).where(Approval.action_request_id == uuid.UUID(action_id)))
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+        assert approval is not None and row is not None
+        approval.created_at = boundary
+        approval.comment = "pg-status-comment"
+        row.execution_status = "executing"
+        row.execution_claimed_at = boundary
+        row.execution_result = {"outcome": "charged", "password": "pg-status-secret"}
+        db.commit()
+        audits = int(
+            db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action_request_id == uuid.UUID(action_id))) or 0
+        )
+    viewed = TestClient(app).get(f"/actions/{action_id}/status", headers=bearer(created["api_key"]))
+    assert viewed.status_code == 200, viewed.text
+    body = viewed.json()
+    assert body["decision"] == "REQUIRE_APPROVAL"
+    assert body["action_status"] == "pending_approval"
+    assert body["approval_status"] == "pending"
+    assert body["approval_effectively_expired"] is True
+    assert body["execution_status"] == "executing"
+    assert body["execution_result"] == {"outcome": "unrecognized"}
+    assert "pg-status-secret" not in viewed.text
+    assert "pg-status-comment" not in viewed.text
+    assert foreign.json()["id"] not in viewed.text
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+        approval = db.scalar(select(Approval).where(Approval.action_request_id == uuid.UUID(action_id)))
+        after = int(
+            db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action_request_id == uuid.UUID(action_id))) or 0
+        )
+        assert row is not None and approval is not None
+        assert row.execution_status == "executing"
+        assert approval.status == "pending"
+        assert after == audits
+    changed = owner.patch(
+        f"/agents/{created['id']}",
+        json={"status": "inactive"},
+        headers=csrf_headers(owner_account["csrf_token"]),
+    )
+    assert changed.status_code == 200, changed.text
+    own = TestClient(app).get(f"/actions/{action_id}/status", headers=bearer(created["api_key"]))
+    absent = TestClient(app).get(f"/actions/{uuid.uuid4()}/status", headers=bearer(created["api_key"]))
+    foreign_status = TestClient(app).get(f"/actions/{foreign.json()['id']}/status", headers=bearer(created["api_key"]))
+    assert own.status_code == 403
+    assert absent.status_code == foreign_status.status_code == 404
+    assert absent.json() == foreign_status.json()

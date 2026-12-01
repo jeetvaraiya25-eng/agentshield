@@ -17,8 +17,10 @@ from app.database.models import ActionRequest, Agent, Approval
 from app.schemas.actions import (
     ActionRequestCreate,
     ActionRequestRead,
+    AgentActionStatus,
     ExecutionRead,
     HumanActionRead,
+    build_agent_action_status,
     sanitize_execution_result,
 )
 from app.security.approval_expiry import is_past_deadline, pending_deadline, pending_has_expired
@@ -73,6 +75,58 @@ async def execute_stored_action(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key.")
     key_id, secret = parsed
     return execute_action(db, action_id, agent.id, key_id, secret)
+
+
+@router.get("/{action_id}/status", response_model=AgentActionStatus)
+def get_action_status(
+    action_id: UUID,
+    db: Session = Depends(get_db),
+    agent: Agent = Depends(get_authenticated_agent),
+) -> AgentActionStatus:
+    """Return this agent's stored progress. The read does not execute or change anything.
+
+    A missing action and another agent's action produce the same not-found response.
+    The response describes stored state. It does not authorize a later execution.
+    """
+    try:
+        action = _load_agent_action(db, action_id, agent.id)
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    if action is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action not found.")
+    if agent.status != "active":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This agent is inactive.")
+    try:
+        approval = action.approval
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    return build_agent_action_status(
+        action_request_id=action.id,
+        decision=action.decision,
+        action_status=action.status,
+        tool=action.tool,
+        action_name=action.action,
+        execution_status=action.execution_status,
+        execution_claimed_at=action.execution_claimed_at,
+        executed_at=action.executed_at,
+        execution_result=action.execution_result,
+        approval_status=None if approval is None else approval.status,
+        approval_created_at=None if approval is None else approval.created_at,
+        approval_expires_at=None if approval is None else approval.expires_at,
+        has_approval=approval is not None,
+        now=_now(),
+    )
+
+
+def _load_agent_action(db: Session, action_id: UUID, agent_id: UUID) -> ActionRequest | None:
+    """Load one action for this agent, including its approval. This does not lock the row."""
+    return db.scalars(
+        select(ActionRequest)
+        .options(joinedload(ActionRequest.approval))
+        .where(ActionRequest.id == action_id, ActionRequest.agent_id == agent_id)
+    ).unique().one_or_none()
 
 
 def _bearer_token(request: Request) -> str | None:

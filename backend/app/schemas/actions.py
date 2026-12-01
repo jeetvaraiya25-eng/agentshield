@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.security.approval_expiry import is_past_deadline, pending_deadline, pending_has_expired
+
 
 class Decision(str, Enum):
     """The three outcomes the policy engine can return. Values match the database text."""
@@ -109,6 +111,105 @@ def _plain(value: object) -> str:
     if not isinstance(value, str):
         return ""
     return value.strip().lower()
+
+
+_DECISIONS = frozenset({"ALLOW", "BLOCK", "REQUIRE_APPROVAL"})
+_ACTION_STATUSES = frozenset({"allowed", "blocked", "pending_approval", "approved", "rejected"})
+_APPROVAL_STATUSES = frozenset({"pending", "approved", "rejected"})
+_EXECUTION_STATUSES = frozenset({"not_started", "executing", "succeeded", "failed", "prevented", "unknown"})
+UNRECOGNIZED_STATUS = "unrecognized"
+
+
+class AgentActionStatus(BaseModel):
+    """Read-only progress for the agent that submitted the action.
+
+    decision is null when the stored decision is missing or not one of the
+    three policy values. Lifecycle, approval, and execution values outside
+    their allowlists become the fixed unrecognized fallback. A future SDK
+    must stop on a null decision, an unrecognized status, or a combination
+    that does not describe a usable approval. This response does not grant
+    permission to execute.
+    """
+
+    action_request_id: UUID
+    decision: str | None
+    action_status: str
+    approval_status: str | None
+    approval_effectively_expired: bool | None
+    pending_expires_at: datetime | None
+    expires_at: datetime | None
+    execution_status: str
+    execution_claimed_at: datetime | None
+    executed_at: datetime | None
+    execution_result: dict | None
+
+
+def build_agent_action_status(
+    *,
+    action_request_id: UUID,
+    decision: object,
+    action_status: object,
+    tool: object,
+    action_name: object,
+    execution_status: object,
+    execution_claimed_at: datetime | None,
+    executed_at: datetime | None,
+    execution_result: object,
+    approval_status: object,
+    approval_created_at: datetime | None,
+    approval_expires_at: datetime | None,
+    has_approval: bool,
+    now: datetime,
+) -> AgentActionStatus:
+    """Build the agent status view. Stored rows are not changed."""
+    public_decision = decision if isinstance(decision, str) and decision in _DECISIONS else None
+    public_action = action_status if isinstance(action_status, str) and action_status in _ACTION_STATUSES else UNRECOGNIZED_STATUS
+    public_execution = (
+        execution_status if isinstance(execution_status, str) and execution_status in _EXECUTION_STATUSES else UNRECOGNIZED_STATUS
+    )
+    public_approval, expired, pending_expires, expires_at = _approval_window(
+        has_approval,
+        approval_status,
+        approval_created_at,
+        approval_expires_at,
+        now,
+    )
+    return AgentActionStatus(
+        action_request_id=action_request_id,
+        decision=public_decision,
+        action_status=public_action,
+        approval_status=public_approval,
+        approval_effectively_expired=expired,
+        pending_expires_at=pending_expires,
+        expires_at=expires_at,
+        execution_status=public_execution,
+        execution_claimed_at=execution_claimed_at,
+        executed_at=executed_at,
+        execution_result=sanitize_execution_result(tool, action_name, execution_status, execution_result),
+    )
+
+
+def _approval_window(
+    has_approval: bool,
+    status: object,
+    created_at: datetime | None,
+    expires_at: datetime | None,
+    now: datetime,
+) -> tuple[str | None, bool | None, datetime | None, datetime | None]:
+    """Return the public approval fields. An unrecognized approval is not usable."""
+    if not has_approval:
+        return None, None, None, None
+    public_status = status if isinstance(status, str) and status in _APPROVAL_STATUSES else UNRECOGNIZED_STATUS
+    pending_expires = pending_deadline(created_at) if created_at is not None else None
+    if public_status == "pending":
+        expired = True if created_at is None else pending_has_expired(created_at, now)
+    elif public_status == "approved":
+        expired = is_past_deadline(expires_at, now)
+    elif public_status == "rejected":
+        expired = False
+    else:
+        expired = True
+    return public_status, expired, pending_expires, expires_at
 
 
 class ExecutionRead(BaseModel):
