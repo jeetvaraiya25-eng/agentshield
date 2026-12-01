@@ -1,0 +1,334 @@
+# AgentShield frontend API contract
+
+This document describes the HTTP API implemented in the backend today. It is the contract for the human dashboard and for agent-side calls. It does not describe planned endpoints.
+
+## Local development
+
+- API base URL: `http://localhost:8000`
+- Swagger UI: `http://localhost:8000/docs`
+- Health check: `GET /health` returns `{"status": "ok", "service": "agentshield-api"}`. It does not check the database.
+
+The default CORS origin is `http://localhost:3000`. Browser requests that send cookies must use `credentials: "include"`.
+
+## Two kinds of caller
+
+Human session cookies are for the dashboard and management APIs: agents, policies, approvals, audit logs, the dashboard, and human action reads.
+
+Agent API keys are for agent-side calls: `POST /actions` and `POST /actions/{action_id}/execute`. Send the key as `Authorization: Bearer <api_key>`. Do not use an agent API key as the browser dashboard login. Those human endpoints ignore the bearer key and return **401** when the session cookie is missing.
+
+## Session cookies and CSRF
+
+Registration and login set two cookies:
+
+- `agentshield_session` is HttpOnly. The browser sends it back. JavaScript cannot read it.
+- `agentshield_csrf` is readable. The response body also returns `csrf_token`. Send that value on later human changes as the `X-CSRF-Token` header.
+
+Human mutations require a valid session and a matching CSRF token. Those routes are agent create and update, credential rotation and revocation, policy create, update, and delete, approval decisions, and logout.
+
+Human reads do not require the CSRF header. Those routes are agent and policy lists, approval reads, action reads, audit reads, and the dashboard.
+
+If the browser sends an `Origin` header on registration or login, it must match `CORS_ORIGINS`. A missing `Origin` is allowed for non-browser clients. A disallowed origin returns **403** before a session is created.
+
+Local development uses `SameSite=lax` and does not set the `Secure` flag. A deployed frontend on another site may need a different `COOKIE_SAMESITE` and `ENVIRONMENT` pair. `SameSite=none` is accepted only when `ENVIRONMENT` is `production`, which also sets `Secure`. Production cookie and CSRF deployment still needs a separate review before a cross-site frontend is turned on. CORS is not the CSRF defense.
+
+## Login
+
+`POST /auth/register` with JSON `{"email", "name", "password"}` returns **201**. `POST /auth/login` with `{"email", "password"}` returns **200**. Both return:
+
+```json
+{
+  "user": {
+    "id": "8a1d5f0a-1c2b-4e90-9a11-0b2c3d4e5f60",
+    "email": "owner@example.com",
+    "name": "Owner",
+    "status": "active"
+  },
+  "csrf_token": "csrf-token-from-the-response"
+}
+```
+
+The password is never returned. Login **401** means the email or password did not match an active account. Register **409** means the email is already registered. `POST /auth/logout` requires CSRF and returns **204**.
+
+```javascript
+const response = await fetch("http://localhost:8000/auth/login", {
+  method: "POST",
+  credentials: "include",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    email: "owner@example.com",
+    password: "replace-with-the-account-password",
+  }),
+});
+const session = await response.json();
+const csrfToken = session.csrf_token;
+```
+
+Keep `csrfToken` in memory for later mutations. Do not put the session cookie into JavaScript.
+
+## Agents and credentials
+
+All of these routes use the human session. Changes also require `X-CSRF-Token`.
+
+| Method and path | Success | Notes |
+|---|---|---|
+| `POST /agents` | 201 | Body: `name`, optional `description`, optional `status` |
+| `GET /agents` | 200 | This user's agents |
+| `GET /agents/{agent_id}` | 200 | 404 when missing or owned by someone else |
+| `PATCH /agents/{agent_id}` | 200 | Body: `{"status": "active"}` or `{"status": "inactive"}` |
+| `GET /agents/{agent_id}/credentials` | 200 | Key id and hint only |
+| `POST /agents/{agent_id}/credentials` | 201 | Returns a new `api_key` once |
+| `POST /agents/{agent_id}/credentials/{credential_id}/revoke` | 200 | That key then returns 401 |
+
+`AgentRead` is `id`, `name`, `description`, `status`, `created_at`, `updated_at`. Creation also returns `api_key`, `credential_id`, and `key_hint` once. Store the API key in the agent runtime, not in the browser dashboard.
+
+## Policies
+
+Human session. Create, update, and delete require CSRF.
+
+| Method and path | Success |
+|---|---|
+| `POST /policies` | 201 |
+| `GET /policies/{agent_id}` | 200 |
+| `PATCH /policies/{policy_id}` | 200 |
+| `DELETE /policies/{policy_id}` | 204 |
+
+Create body: `agent_id`, `name`, optional `description`, optional `tool`, optional `action`, `effect` (`ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`), optional `priority` (default 100), optional `enabled` (default true).
+
+`PolicyRead` is `id`, `agent_id`, `name`, `description`, `tool`, `action`, `effect`, `priority`, `enabled`, `created_at`.
+
+The policy engine chooses from enabled policies for the same agent. A lower priority number wins. The engine looks at tool and action, not resource or arguments. No matching policy means `BLOCK`.
+
+## Action creation
+
+`POST /actions` uses the agent API key, not the human session.
+
+```json
+{
+  "agent_id": "8a1d5f0a-1c2b-4e90-9a11-0b2c3d4e5f60",
+  "tool": "email",
+  "action": "send",
+  "resource": "inbox",
+  "arguments": {"to": "person@example.com", "subject": "Hello", "body": "A short note"}
+}
+```
+
+**201** returns `ActionRequestRead`: `id`, `agent_id`, `tool`, `action`, `resource`, `arguments`, `decision`, `status`, `created_at`. It does not include execution fields, and it does not run a tool.
+
+`decision` is the stored policy result: `ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`. `status` is the lifecycle: `allowed`, `blocked`, or `pending_approval`. A later human decision changes `status` to `approved` or `rejected`. `ALLOW` does not mean the tool ran. `approved` does not mean the tool ran.
+
+A mismatched agent id returns **403**. An inactive agent returns **403**. A missing or invalid key returns **401**.
+
+## Human action reads
+
+These use the human session. They do not require CSRF.
+
+- `GET /actions/{action_id}`
+- `GET /actions/agent/{agent_id}`
+
+Both return `HumanActionRead`. It keeps every `ActionRequestRead` field and adds:
+
+- `execution_status`
+- `execution_claimed_at`
+- `executed_at`
+- `execution_result`
+- `approval_status`
+- `approval_effectively_expired`
+- `pending_expires_at`
+- `expires_at`
+
+```json
+{
+  "id": "91b0e2aa-4c55-4a1d-8e20-77a1c0d9b314",
+  "agent_id": "8a1d5f0a-1c2b-4e90-9a11-0b2c3d4e5f60",
+  "tool": "email",
+  "action": "send",
+  "resource": "inbox",
+  "arguments": {"to": "person@example.com", "subject": "Hello", "body": "A short note"},
+  "decision": "ALLOW",
+  "status": "allowed",
+  "created_at": "2026-12-01T12:00:00Z",
+  "execution_status": "succeeded",
+  "execution_claimed_at": "2026-12-01T12:00:01Z",
+  "executed_at": "2026-12-01T12:00:01Z",
+  "execution_result": {"outcome": "sent"},
+  "approval_status": null,
+  "approval_effectively_expired": null,
+  "pending_expires_at": null,
+  "expires_at": null
+}
+```
+
+When no approval exists, the four approval fields are null. A missing action and another user's action both return **404** `Action request not found.` The list is newest first. An empty agent returns `[]`.
+
+`resource` and `arguments` are still returned to the owning human so existing screens keep working. Treat them as private to that user. Do not place them in a shared or public view. Audit and dashboard responses do not include them.
+
+`execution_result` is rebuilt from an allowlist. A missing result is null. The recognized success pairs are `email/send` to `sent`, `files/delete` to `deleted`, `payments/charge` to `charged`, and `database/read` to `read`. `row_count` appears only on a successful `database/read` when it is an integer of zero or more. Booleans, negative numbers, decimals, numeric strings, and objects are not accepted as `row_count`. `failed` and `unknown` are returned only when the stored execution status matches that outcome. Anything else becomes `{"outcome": "unrecognized"}`.
+
+`execution_status` is separate from `decision` and from `status`. Its values are `not_started`, `executing`, `succeeded`, `failed`, `prevented`, and `unknown`. Only `succeeded` means the simulated tool finished successfully.
+
+## Approvals
+
+Human session. The decision route requires CSRF.
+
+`GET /approvals?status=pending` returns this user's approvals. `status` may be `pending`, `approved`, or `rejected`. The default is `pending`. `GET /approvals/{approval_id}` returns one row. Another user's id returns **404**.
+
+`ApprovalRead` contains `id`, `action_request_id`, `status`, `reviewer`, `reviewer_user_id`, `comment`, `created_at`, `decided_at`, `expires_at`, `pending_expires_at`, and `effectively_expired`.
+
+`status` is the stored human decision. It stays `pending` or `approved` after the window closes. `effectively_expired` is the server's current calculation. A pending row with `effectively_expired` true is not actionable. An approved row with `effectively_expired` true remains historically approved and can no longer be executed.
+
+`pending_expires_at` is `created_at` plus `APPROVAL_TTL_HOURS` (default 24). `expires_at` is empty until the server approves the row. It is then the decision time plus the same duration. The exact deadline is already expired. A missing `expires_at` on an approved row is treated as expired.
+
+`POST /approvals/{approval_id}/decision` body:
+
+```json
+{"status": "approved", "comment": "Reviewed"}
+```
+
+`status` must be `approved` or `rejected`. The reviewer name comes from the logged-in user. The client cannot set the reviewer, the request hash, or the expiry. **200** returns the updated `ApprovalRead`. **409** means the approval was already decided, does not belong to a held action, has no valid request hash, or the pending window has closed. The stored status is not rewritten into a new expired status.
+
+```javascript
+await fetch(`http://localhost:8000/approvals/${approvalId}/decision`, {
+  method: "POST",
+  credentials: "include",
+  headers: {
+    "Content-Type": "application/json",
+    "X-CSRF-Token": csrfToken,
+  },
+  body: JSON.stringify({ status: "approved", comment: "Reviewed" }),
+});
+```
+
+## Secure execution
+
+`POST /actions/{action_id}/execute` uses the agent API key and an empty body. Any body returns **422**. This is not a browser dashboard call.
+
+A success **200** is `ExecutionRead`: `action_request_id`, `decision`, `approval_status`, `action_status`, `execution_status`, `tool`, `action`, `simulated`, and `result`. `simulated` is true. The current tools do not send email, delete files, move money, or query a customer database. They return a fixed simulated result.
+
+| Result | HTTP | What it means |
+|---|---|---|
+| Success | 200 | `execution_status` is `succeeded` |
+| Missing or invalid key | 401 | No execution |
+| Revoked key | 401 | No execution |
+| Missing action, or another agent's action | 404 | No disclosure of the other action |
+| Inactive agent, block, bad hash, rejected or expired approval, policy no longer permits it | 403 | Usually `prevented`; a missing hash and an inactive agent stay `not_started` |
+| Waiting for approval | 409 | Stays `not_started` |
+| Replay, active claim, or reconciled unknown claim | 409 | Existing status, tool is not called again |
+| Simulator failure | 502 | `failed` |
+| Uncertain outcome or database error | 503 | `unknown` or `executing` |
+
+Do not poll this route to wait for approval. Each pending call writes an audit row, and a later call runs the simulator once the approval is usable. An agent-authenticated status read is not implemented.
+
+## Audit logs
+
+Human session. No CSRF.
+
+`GET /audit-logs` returns one page. `GET /audit-logs/{audit_id}` returns one event. A missing id and another user's id both return **404** `Audit event not found.`
+
+Query parameters:
+
+| Parameter | Rule |
+|---|---|
+| `agent_id` | Optional UUID. Another user's agent and an unknown agent both return **404** `Agent not found.` |
+| `action_request_id` | Optional UUID. Another user's action and an unknown action both return **404** `Action request not found.` If both filters are set and the action belongs to a different agent, the response is that same action **404**. |
+| `event_type` | Optional. Unknown values return **422** `The event type is not recognized.` |
+| `decision` | Optional `ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL` |
+| `created_from` | Optional timezone-aware timestamp, inclusive |
+| `created_to` | Optional timezone-aware timestamp, exclusive |
+| `limit` | Default 50. Minimum 1. Maximum 100 |
+| `offset` | Default 0. Minimum 0. Maximum 10000 |
+
+A timestamp without a timezone returns **422** `Timestamps must include a timezone.` A reversed range returns **422** `The date range is invalid.` Ordering is `created_at` descending, then `id` descending. `total` uses the same owner and filters as `items`. A page past the end returns an empty `items` list and that total.
+
+Recognized event types are `action_requested`, `action_decided`, `approval_decided`, `execution_claimed`, `execution_succeeded`, `execution_failed`, `execution_prevented`, `execution_replayed`, `execution_deferred`, `execution_uncertain`, and `execution_recovered`. Any other stored type is returned as `unrecognized_event`.
+
+```json
+{
+  "items": [
+    {
+      "id": "2d6c1c2e-6e1a-4d0a-9c1e-1c0a9d8e7b11",
+      "agent_id": "8a1d5f0a-1c2b-4e90-9a11-0b2c3d4e5f60",
+      "action_request_id": "91b0e2aa-4c55-4a1d-8e20-77a1c0d9b314",
+      "event_type": "execution_succeeded",
+      "decision": "ALLOW",
+      "created_at": "2026-12-01T12:00:00Z",
+      "tool": "email",
+      "action": "send",
+      "resource_present": true,
+      "execution_status": "succeeded",
+      "reason_code": "simulator_completed",
+      "human_decision": null,
+      "request_hash_bound": null
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+`tool` and `action` are only `email/send`, `files/delete`, `payments/charge`, or `database/read`. Every other pair becomes `unrecognized_tool` and `unrecognized_action`. `resource_present` is a boolean. The resource string, argument names, argument values, approval comments, reviewer text, hashes, credentials, and policy sentences are not returned. `action_request_id` is null when the stored action does not belong to the same agent.
+
+```javascript
+const page = await fetch(
+  "http://localhost:8000/audit-logs?limit=50&offset=0",
+  { credentials: "include" },
+);
+const body = await page.json();
+```
+
+## Dashboard
+
+`GET /dashboard` uses the human session and does not require CSRF. An empty account returns **200** with zero counts and `recent_activity: []`.
+
+```javascript
+const dashboard = await fetch("http://localhost:8000/dashboard", {
+  credentials: "include",
+});
+const counts = await dashboard.json();
+```
+
+The response has `agents`, `actions`, `approvals`, and `recent_activity`.
+
+`agents` is `total`, `active`, `inactive`, and `other`. Those three status counts add up to `total`.
+
+`actions.total` is the number of action requests. It is also the sum of `actions.decisions`, the sum of `actions.action_status`, and the sum of `actions.executions`.
+
+- `decisions`: `allow`, `block`, `require_approval`, `undecided`, `other`. A null decision is `undecided`.
+- `action_status`: `allowed`, `blocked`, `pending_approval`, `approved`, `rejected`, `other`.
+- `executions`: `not_started`, `executing`, `succeeded`, `failed`, `prevented`, `unknown`, `other`.
+
+`decisions.allow` is not `executions.succeeded`. Show them as different numbers.
+
+`approvals.total` equals `pending + approved + rejected + other`. `pending` equals `actionable_pending + pending_expired`. `approved` equals `approved_unexpired + approved_expired`. `effectively_expired` equals `pending_expired + approved_expired`.
+
+Use `actionable_pending` for approvals a person can still decide. Use `pending_expired` for pending rows whose decision window has closed. An expired approval remains in `pending` or `approved` because those fields are the stored decision. `approved_expired` includes an approved row with no `expires_at`.
+
+`recent_activity` is the newest 10 audit events for this user, using the same sanitizer as `GET /audit-logs`.
+
+Counts inside one group come from one database query. The agent, action, approval, and recent-activity reads are separate. A change that commits while the dashboard request is running can appear in one group and not another. Do not treat the whole response as one frozen transaction.
+
+## Empty states and errors
+
+| Situation | What to show |
+|---|---|
+| **200** with zeros or an empty list | The account or filter has no rows. This is not an error. |
+| **401** | Ask the person to log in, or show that the agent key is missing or revoked. |
+| **403** | The caller is authenticated but the operation is refused. Read `detail`. |
+| **404** | The row is missing or belongs to someone else. Use the same empty or not-found state for both. |
+| **409** | The approval or execution was already settled, or the action is still waiting. |
+| **422** | The query or body is invalid. Show a validation message. |
+| **502** | The simulated tool reported failure. |
+| **503** | The database or authentication setup could not complete the request. `detail` does not include SQL or credentials. Retry later. |
+
+Do not display raw error text that you did not receive in `detail`. A database failure's `detail` is `The database could not complete the request.`
+
+## Status words
+
+Keep these four ideas separate in the interface:
+
+- Policy decision (`decision`): `ALLOW`, `BLOCK`, `REQUIRE_APPROVAL`.
+- Human approval (`approval status`): `pending`, `approved`, `rejected`, plus `effectively_expired`.
+- Action lifecycle (`status`): `allowed`, `blocked`, `pending_approval`, `approved`, `rejected`.
+- Execution (`execution_status`): `not_started`, `executing`, `succeeded`, `failed`, `prevented`, `unknown`.
+
+`ALLOW` does not mean executed. `approved` does not mean executed. An expired pending approval is not actionable. Every current tool execution is simulated.

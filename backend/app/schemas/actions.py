@@ -44,6 +44,73 @@ class ActionRequestRead(BaseModel):
     created_at: datetime
 
 
+class HumanActionRead(ActionRequestRead):
+    """Owner view of one action, including execution and approval windows.
+
+    resource and arguments stay for compatibility with the existing action
+    response. execution_result contains only allowlisted fields. decision is a
+    string so an unexpected historical value does not fail the response.
+    """
+
+    decision: str | None = None
+    execution_status: str | None = None
+    execution_claimed_at: datetime | None = None
+    executed_at: datetime | None = None
+    execution_result: dict | None = None
+    approval_status: str | None = None
+    approval_effectively_expired: bool | None = None
+    pending_expires_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+_SUCCEEDED_OUTCOMES = {
+    ("email", "send"): "sent",
+    ("files", "delete"): "deleted",
+    ("payments", "charge"): "charged",
+    ("database", "read"): "read",
+}
+
+
+def sanitize_execution_result(
+    tool: object,
+    action: object,
+    execution_status: object,
+    raw: object,
+) -> dict | None:
+    """Return an allowlisted execution result, or null when nothing was stored."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        return {"outcome": "unrecognized"}
+    outcome = raw.get("outcome")
+    if not isinstance(outcome, str):
+        return {"outcome": "unrecognized"}
+    pair = (_plain(tool), _plain(action))
+    if execution_status == "succeeded":
+        expected = _SUCCEEDED_OUTCOMES.get(pair)
+        if outcome != expected:
+            return {"outcome": "unrecognized"}
+        if pair != ("database", "read"):
+            return {"outcome": expected}
+        if "row_count" not in raw:
+            return {"outcome": expected}
+        row_count = raw.get("row_count")
+        if type(row_count) is int and row_count >= 0:
+            return {"outcome": expected, "row_count": row_count}
+        return {"outcome": "unrecognized"}
+    if execution_status == "failed" and outcome == "failed":
+        return {"outcome": "failed"}
+    if execution_status == "unknown" and outcome == "unknown":
+        return {"outcome": "unknown"}
+    return {"outcome": "unrecognized"}
+
+
+def _plain(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value.strip().lower()
+
+
 class ExecutionRead(BaseModel):
     """The execution gateway's view of one stored action.
 

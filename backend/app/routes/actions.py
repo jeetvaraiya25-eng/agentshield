@@ -4,16 +4,24 @@ POST /actions stores the decision. It does not run a tool.
 POST /actions/{id}/execute is the only route that can call a registered simulator.
 """
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.database.connection import get_db
-from app.database.models import ActionRequest, Agent
-from app.schemas.actions import ActionRequestCreate, ActionRequestRead, ExecutionRead
+from app.database.models import ActionRequest, Agent, Approval
+from app.schemas.actions import (
+    ActionRequestCreate,
+    ActionRequestRead,
+    ExecutionRead,
+    HumanActionRead,
+    sanitize_execution_result,
+)
+from app.security.approval_expiry import is_past_deadline, pending_deadline, pending_has_expired
 from app.security.access import owned_action, owned_agent
 from app.security.credentials import parse_agent_key
 from app.security.dependencies import HumanAuth, get_authenticated_agent, get_current_user
@@ -75,30 +83,90 @@ def _bearer_token(request: Request) -> str | None:
     return token.strip()
 
 
-@router.get("/agent/{agent_id}", response_model=list[ActionRequestRead])
+@router.get("/agent/{agent_id}", response_model=list[HumanActionRead])
 def list_agent_actions(
     agent_id: UUID,
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
-) -> list[ActionRequest]:
+) -> list[HumanActionRead]:
     """Return one agent's requests, newest first. No requests gives an empty list."""
     owned_agent(db, agent_id, auth.user.id)
+    now = _now()
     try:
         actions = db.scalars(
             select(ActionRequest)
+            .options(joinedload(ActionRequest.approval))
             .where(ActionRequest.agent_id == agent_id)
             .order_by(ActionRequest.created_at.desc())
-        ).all()
+        ).unique().all()
     except SQLAlchemyError:
         raise _database_unavailable()
-    return list(actions)
+    return [_human_action(action, now) for action in actions]
 
 
-@router.get("/{action_id}", response_model=ActionRequestRead)
+@router.get("/{action_id}", response_model=HumanActionRead)
 def get_action(
     action_id: UUID,
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
-) -> ActionRequest:
+) -> HumanActionRead:
     """Return one stored request owned through its agent, or 404."""
-    return owned_action(db, action_id, auth.user.id)
+    action = owned_action(db, action_id, auth.user.id)
+    now = _now()
+    try:
+        approval = action.approval
+    except SQLAlchemyError:
+        raise _database_unavailable()
+    return _human_action(action, now, approval)
+
+
+def _human_action(
+    action: ActionRequest,
+    now: datetime,
+    approval: Approval | None = None,
+) -> HumanActionRead:
+    """Build the owner response. A missing approval leaves the new approval fields empty."""
+    if approval is None:
+        approval = action.approval if "approval" not in action.__dict__ else action.__dict__.get("approval")
+    status_value = None
+    expired = None
+    pending_expires = None
+    expires_at = None
+    if approval is not None:
+        status_value = approval.status
+        pending_expires = pending_deadline(approval.created_at)
+        expires_at = approval.expires_at
+        if approval.status == "pending":
+            expired = pending_has_expired(approval.created_at, now)
+        elif approval.status == "approved":
+            expired = is_past_deadline(approval.expires_at, now)
+        else:
+            expired = False
+    return HumanActionRead(
+        id=action.id,
+        agent_id=action.agent_id,
+        tool=action.tool,
+        action=action.action,
+        resource=action.resource,
+        arguments=action.arguments or {},
+        decision=action.decision,
+        status=action.status,
+        created_at=action.created_at,
+        execution_status=action.execution_status,
+        execution_claimed_at=action.execution_claimed_at,
+        executed_at=action.executed_at,
+        execution_result=sanitize_execution_result(
+            action.tool,
+            action.action,
+            action.execution_status,
+            action.execution_result,
+        ),
+        approval_status=status_value,
+        approval_effectively_expired=expired,
+        pending_expires_at=pending_expires,
+        expires_at=expires_at,
+    )
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)

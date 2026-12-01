@@ -6,10 +6,11 @@ A resource that belongs to someone else is reported as missing.
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.database.models import ActionRequest, Agent, Approval, Policy
+from app.database.models import ActionRequest, Agent, Approval, AuditLog, Policy
 
 
 def database_unavailable() -> HTTPException:
@@ -62,6 +63,28 @@ def owned_action(db: Session, action_id: UUID, owner_id: UUID) -> ActionRequest:
     if agent is None or agent.owner_user_id != owner_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action request not found.")
     return action_request
+
+
+def owned_audit(db: Session, audit_id: UUID, owner_id: UUID) -> tuple[AuditLog, UUID | None]:
+    """Return an owned audit and its action id when that action shares its agent.
+
+    A missing row and another user's row produce the same not-found error.
+    An action id that belongs to a different agent is omitted.
+    """
+    try:
+        row = db.execute(
+            select(AuditLog, ActionRequest.agent_id)
+            .join(Agent, AuditLog.agent_id == Agent.id)
+            .outerjoin(ActionRequest, AuditLog.action_request_id == ActionRequest.id)
+            .where(AuditLog.id == audit_id, Agent.owner_user_id == owner_id)
+        ).one_or_none()
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Audit event not found.")
+    audit, action_agent_id = row
+    visible_action_id = audit.action_request_id if action_agent_id == audit.agent_id else None
+    return audit, visible_action_id
 
 
 def owned_approval(db: Session, approval_id: UUID, owner_id: UUID) -> Approval:

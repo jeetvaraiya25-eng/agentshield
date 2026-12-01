@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routes import actions, agents, approvals, auth, policies
+from app.routes import actions, agents, approvals, auth, dashboard, logs, policies
 
 app = FastAPI(
     title="AgentShield API",
@@ -30,6 +30,8 @@ app.include_router(agents.router)
 app.include_router(policies.router)
 app.include_router(actions.router)
 app.include_router(approvals.router)
+app.include_router(logs.router)
+app.include_router(dashboard.router)
 
 
 @app.get("/health")

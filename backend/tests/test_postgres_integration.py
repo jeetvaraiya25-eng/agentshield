@@ -677,3 +677,85 @@ def test_concurrent_stale_claim_reconciliation_records_one_recovery(monkeypatch)
     replay = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
     assert replay.status_code == 409, replay.text
     assert calls == []
+
+
+def test_audit_retrieval_is_owner_scoped_and_paginated():
+    owner = TestClient(app)
+    intruder = TestClient(app)
+    owner_account = _register(owner, "Audit Owner")
+    _register(intruder, "Audit Intruder")
+    created = _create_agent(owner, owner_account, "audit-pg")
+    _create_policy(owner, owner_account, created["id"], "email", "send", "ALLOW")
+    submitted = _submit(created["api_key"], created["id"], "email", "send")
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    first = owner.get("/audit-logs", params={"action_request_id": action_id, "limit": 1, "offset": 0})
+    second = owner.get("/audit-logs", params={"action_request_id": action_id, "limit": 1, "offset": 1})
+    assert first.status_code == 200, first.text
+    assert first.json()["total"] == 2
+    assert second.json()["total"] == 2
+    assert len(first.json()["items"]) == 1
+    assert len(second.json()["items"]) == 1
+    assert first.json()["items"][0]["id"] != second.json()["items"][0]["id"]
+    assert first.json()["items"][0]["tool"] == "email"
+    assert first.json()["items"][0]["action"] == "send"
+    audit_id = first.json()["items"][0]["id"]
+    missing = owner.get(f"/audit-logs/{uuid.uuid4()}")
+    foreign = intruder.get(f"/audit-logs/{audit_id}")
+    assert foreign.status_code == 404
+    assert missing.status_code == 404
+    assert foreign.json() == missing.json()
+    assert intruder.get("/audit-logs", params={"agent_id": created["id"]}).status_code == 404
+    assert intruder.get("/audit-logs").json()["total"] == 0
+    keyed = TestClient(app).get("/audit-logs", headers=bearer(created["api_key"]))
+    assert keyed.status_code == 401
+
+
+def test_dashboard_counts_and_human_action_fields_stay_owner_scoped():
+    from datetime import datetime, timezone
+
+    owner = TestClient(app)
+    intruder = TestClient(app)
+    owner_account = _register(owner, "Dashboard Owner")
+    intruder_account = _register(intruder, "Dashboard Intruder")
+    created = _create_agent(owner, owner_account, "dashboard-pg")
+    other = _create_agent(intruder, intruder_account, "dashboard-other")
+    _create_policy(owner, owner_account, created["id"], "email", "send", "ALLOW")
+    _create_policy(intruder, intruder_account, other["id"], "email", "send", "ALLOW")
+    submitted = _submit(created["api_key"], created["id"], "email", "send")
+    assert submitted.status_code == 201, submitted.text
+    assert "execution_status" not in submitted.json()
+    _submit(other["api_key"], other["id"], "email", "send")
+    action_id = submitted.json()["id"]
+    boundary = datetime.now(timezone.utc)
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        approval = Approval(
+            action_request_id=uuid.UUID(action_id),
+            status="approved",
+            expires_at=boundary,
+        )
+        db.add(approval)
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+        assert row is not None
+        row.execution_status = "succeeded"
+        row.execution_result = {"outcome": "sent", "password": "pg-result-secret"}
+        db.commit()
+    dashboard = owner.get("/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+    body = dashboard.json()
+    assert body["actions"]["total"] == 1
+    assert body["actions"]["decisions"]["allow"] == 1
+    assert body["actions"]["executions"]["succeeded"] == 1
+    assert body["approvals"]["approved"] == 1
+    assert body["approvals"]["approved_expired"] == 1
+    assert body["approvals"]["approved_unexpired"] == 0
+    assert intruder.get("/dashboard").json()["actions"]["total"] == 1
+    viewed = owner.get(f"/actions/{action_id}")
+    assert viewed.status_code == 200, viewed.text
+    assert viewed.json()["execution_status"] == "succeeded"
+    assert viewed.json()["execution_result"] == {"outcome": "sent"}
+    assert viewed.json()["approval_status"] == "approved"
+    assert viewed.json()["approval_effectively_expired"] is True
+    assert "pg-result-secret" not in viewed.text
+    assert intruder.get(f"/actions/{action_id}").status_code == 404

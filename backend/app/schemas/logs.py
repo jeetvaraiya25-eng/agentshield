@@ -3,13 +3,17 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from app.schemas.actions import Decision
 
 
 class AuditLogCreate(BaseModel):
-    """One history event. The agent and action request are optional."""
+    """One history event. The agent and action request are optional.
+
+    This shape is not accepted by an HTTP route. Audit rows are written by the
+    application, and reads use AuditEventRead.
+    """
 
     agent_id: UUID | None = None
     action_request_id: UUID | None = None
@@ -18,15 +22,32 @@ class AuditLogCreate(BaseModel):
     detail: dict = Field(default_factory=dict)
 
 
-class AuditLogRead(BaseModel):
-    """A stored audit event, including its id and time."""
+class AuditEventRead(BaseModel):
+    """One audit event after allowlist redaction.
 
-    model_config = ConfigDict(from_attributes=True)
+    The stored detail object is not included. Tool and action are registry
+    labels or fixed fallback labels.
+    """
 
     id: UUID
-    agent_id: UUID | None
+    agent_id: UUID
     action_request_id: UUID | None
     event_type: str
     decision: Decision | None
-    detail: dict
     created_at: datetime
+    tool: str
+    action: str
+    resource_present: bool
+    execution_status: str | None
+    reason_code: str | None
+    human_decision: str | None
+    request_hash_bound: bool | None
+
+
+class AuditEventPage(BaseModel):
+    """One owner-scoped page of sanitized audit events."""
+
+    items: list[AuditEventRead]
+    total: int
+    limit: int
+    offset: int
