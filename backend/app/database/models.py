@@ -10,6 +10,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Tex
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
+from app.security.approval_expiry import is_past_deadline, pending_deadline, pending_has_expired
 
 
 def utcnow() -> datetime:
@@ -70,6 +71,14 @@ class ActionRequest(Base):
     arguments: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     decision: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="received", nullable=False)
+    # Null only for rows created before execution existed. New actions always set a hash.
+    request_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    execution_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="not_started", server_default="not_started"
+    )
+    execution_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    execution_result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     agent: Mapped[Agent] = relationship(back_populates="action_requests")
@@ -92,10 +101,31 @@ class Approval(Base):
         ForeignKey("users.id"), nullable=True, index=True
     )
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Set only when a human approves. Pending and rejected rows leave both empty.
+    request_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     action_request: Mapped[ActionRequest] = relationship(back_populates="approval")
+
+    @property
+    def pending_expires_at(self) -> datetime:
+        """When this pending approval can no longer be approved. This is not expires_at."""
+        return pending_deadline(self.created_at)
+
+    @property
+    def effectively_expired(self) -> bool:
+        """Whether the current window for this row has closed.
+
+        Pending means the decision window has closed. Approved means the
+        execution window has closed. The stored status is not changed.
+        """
+        if self.status == "pending":
+            return pending_has_expired(self.created_at)
+        if self.status == "approved":
+            return is_past_deadline(self.expires_at)
+        return False
 
 
 class AuditLog(Base):

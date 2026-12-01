@@ -42,3 +42,22 @@ class ActionRequestRead(BaseModel):
     decision: Decision | None
     status: str
     created_at: datetime
+
+
+class ExecutionRead(BaseModel):
+    """The execution gateway's view of one stored action.
+
+    decision is the original policy result. action_status is the action
+    lifecycle. approval_status is the human decision, when one exists.
+    execution_status says whether the registered tool ran.
+    """
+
+    action_request_id: UUID
+    decision: Decision | None
+    approval_status: str | None
+    action_status: str
+    execution_status: str
+    tool: str
+    action: str
+    simulated: bool
+    result: dict | None = None

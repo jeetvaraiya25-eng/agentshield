@@ -2,9 +2,15 @@
 
 These routes do not run tools, call a model, or evaluate policies again.
 The interceptor is the only code that opens an approval.
+
+A pending approval can be approved until created_at plus APPROVAL_TTL_HOURS.
+Approving stores request_hash and expires_at. expires_at is the decision time
+plus the same duration, and it is the deadline for later execution. Rejecting
+does not store a hash or an execution deadline. Expiry does not rewrite a
+decision that was already stored.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -12,12 +18,15 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database.connection import get_db
 from app.database.models import ActionRequest, Agent, Approval, AuditLog
 from app.schemas.actions import Decision
 from app.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalStatus
 from app.security.access import owned_approval
+from app.security.approval_expiry import execution_deadline, pending_has_expired
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
+from app.security.request_hash import matching_request_hash
 
 router = APIRouter(prefix="/approvals", tags=["Approvals"])
 
@@ -41,6 +50,20 @@ def _not_requiring_approval() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail="This approval is not linked to a request that requires approval.",
+    )
+
+
+def _invalid_request_hash() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="This action has no valid request hash and cannot be approved.",
+    )
+
+
+def _pending_expired() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="This pending approval has expired and cannot be approved.",
     )
 
 
@@ -117,29 +140,43 @@ def decide_approval(
         raise _database_unavailable()
     if action_request is None or action_request.decision != Decision.REQUIRE_APPROVAL.value:
         raise _not_requiring_approval()
+    try:
+        agent = db.get(Agent, action_request.agent_id)
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    if agent is None or agent.owner_user_id != reviewer_user_id:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found.")
 
+    approving = payload.status is ApprovalStatus.APPROVED
+    bound_hash = None
     decided_at = datetime.now(timezone.utc)
+    if approving:
+        bound_hash = matching_request_hash(
+            action_request.agent_id,
+            action_request.tool,
+            action_request.action,
+            action_request.resource,
+            action_request.arguments,
+            action_request.request_hash,
+        )
+        if bound_hash is None:
+            db.rollback()
+            raise _invalid_request_hash()
+        if pending_has_expired(approval.created_at, decided_at):
+            db.rollback()
+            raise _pending_expired()
+
     try:
         claimed = db.execute(
-            update(Approval)
-            .where(
-                Approval.id == approval.id,
-                Approval.status == ApprovalStatus.PENDING.value,
-                Approval.decided_at.is_(None),
-            )
-            .values(
-                status=payload.status.value,
-                reviewer=reviewer,
-                reviewer_user_id=reviewer_user_id,
-                comment=payload.comment,
-                decided_at=decided_at,
-            )
+            _decision_update(approval.id, payload, reviewer, reviewer_user_id, decided_at, bound_hash)
             .returning(Approval.id)
             .execution_options(synchronize_session=False)
         ).scalars().all()
         if len(claimed) != 1:
             db.rollback()
-            raise _decision_lost(db, approval_id)
+            raise _decision_lost(db, approval_id, approving)
 
         changed_request = db.execute(
             update(ActionRequest)
@@ -155,7 +192,16 @@ def decide_approval(
             db.rollback()
             raise _not_requiring_approval()
 
-        db.add(_approval_log(approval.id, action_request, payload, reviewer, reviewer_user_id))
+        db.add(
+            _approval_log(
+                approval.id,
+                action_request,
+                payload,
+                reviewer,
+                reviewer_user_id,
+                bound_hash is not None,
+            )
+        )
         db.commit()
         db.refresh(approval)
     except HTTPException:
@@ -166,6 +212,35 @@ def decide_approval(
     return approval
 
 
+def _decision_update(
+    approval_id: UUID,
+    payload: ApprovalDecision,
+    reviewer: str,
+    reviewer_user_id: UUID,
+    decided_at: datetime,
+    bound_hash: str | None,
+):
+    """Claim a pending approval. Approval also requires the pending window to be open."""
+    values = {
+        "status": payload.status.value,
+        "reviewer": reviewer,
+        "reviewer_user_id": reviewer_user_id,
+        "comment": payload.comment,
+        "decided_at": decided_at,
+    }
+    statement = update(Approval).where(
+        Approval.id == approval_id,
+        Approval.status == ApprovalStatus.PENDING.value,
+        Approval.decided_at.is_(None),
+    )
+    if payload.status is ApprovalStatus.APPROVED:
+        cutoff = decided_at - timedelta(hours=settings.approval_ttl_hours)
+        values["request_hash"] = bound_hash
+        values["expires_at"] = execution_deadline(decided_at)
+        statement = statement.where(Approval.created_at > cutoff)
+    return statement.values(**values)
+
+
 def _locked_approval(db: Session, approval_id: UUID) -> Approval | None:
     """Lock the approval on databases that support FOR UPDATE."""
     statement = select(Approval).where(Approval.id == approval_id)
@@ -174,11 +249,18 @@ def _locked_approval(db: Session, approval_id: UUID) -> Approval | None:
     return db.scalar(statement)
 
 
-def _decision_lost(db: Session, approval_id: UUID) -> HTTPException:
+def _decision_lost(db: Session, approval_id: UUID, approving: bool) -> HTTPException:
     """Map a lost claim to 404 or 409. The caller has already rolled back."""
     current = db.get(Approval, approval_id)
     if current is None:
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found.")
+    if (
+        approving
+        and current.status == ApprovalStatus.PENDING.value
+        and current.decided_at is None
+        and pending_has_expired(current.created_at)
+    ):
+        return _pending_expired()
     return _already_decided()
 
 
@@ -188,7 +270,10 @@ def _approval_log(
     payload: ApprovalDecision,
     reviewer: str,
     reviewer_user_id: UUID,
+    request_hash_bound: bool,
 ) -> AuditLog:
+    """Record the decision without the resource or argument values."""
+    names = sorted(str(key) for key in (action_request.arguments or {}))
     return AuditLog(
         agent_id=action_request.agent_id,
         action_request_id=action_request.id,
@@ -199,9 +284,10 @@ def _approval_log(
             "human_decision": payload.status.value,
             "reviewer": reviewer,
             "reviewer_user_id": str(reviewer_user_id),
-            "comment": payload.comment,
             "tool": action_request.tool,
             "action": action_request.action,
-            "resource": action_request.resource,
+            "argument_names": names,
+            "resource_present": action_request.resource is not None,
+            "request_hash_bound": request_hash_bound,
         },
     )

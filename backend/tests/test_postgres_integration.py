@@ -514,3 +514,166 @@ def test_competing_approval_decisions_create_one_audit_record():
     stored = owner.get(f"/actions/{action_id}")
     assert stored.json()["decision"] == "REQUIRE_APPROVAL"
     assert stored.json()["status"] in {"approved", "rejected"}
+
+
+def _email_arguments() -> dict[str, str]:
+    return {"to": "person@example.com", "subject": "Hello", "body": "A short note"}
+
+
+def _submit_email(api_key: str, agent_id: str):
+    return TestClient(app).post(
+        "/actions",
+        json={"agent_id": agent_id, "tool": "email", "action": "send", "arguments": _email_arguments()},
+        headers=bearer(api_key),
+    )
+
+
+def _race_execution(action_id: str, agent_id: str, api_key: str) -> list[int]:
+    from app.security.credentials import parse_agent_key
+    from app.security.executor import execute_action
+
+    parsed = parse_agent_key(api_key)
+    assert parsed is not None
+    key_id, secret = parsed
+    barrier = threading.Barrier(2)
+    outcomes: list[int] = []
+    lock = threading.Lock()
+
+    def attempt() -> None:
+        barrier.wait(timeout=5)
+        assert SessionLocal is not None
+        db = SessionLocal()
+        try:
+            try:
+                execute_action(db, uuid.UUID(action_id), uuid.UUID(agent_id), key_id, secret)
+                code = 200
+            except HTTPException as exc:
+                code = exc.status_code
+        finally:
+            db.close()
+        with lock:
+            outcomes.append(code)
+
+    threads = [threading.Thread(target=attempt), threading.Thread(target=attempt)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    return outcomes
+
+
+def test_concurrent_allow_execution_invokes_the_simulator_once(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    lock = threading.Lock()
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        with lock:
+            calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Concurrent Allow")
+    created = _create_agent(owner, account, "allow-race")
+    agent_id = created["id"]
+    _create_policy(owner, account, agent_id, "email", "send", "ALLOW")
+    submitted = _submit_email(created["api_key"], agent_id)
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    outcomes = _race_execution(action_id, agent_id, created["api_key"])
+    assert sorted(outcomes) == [200, 409]
+    assert calls == [1]
+    assert _audit_count(action_id, "execution_succeeded") == 1
+    replay = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    assert replay.status_code == 409, replay.text
+    assert calls == [1]
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+    assert row is not None
+    assert row.execution_status == "succeeded"
+    assert row.execution_result == {"outcome": "sent"}
+
+
+def test_concurrent_approved_execution_invokes_the_simulator_once(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    lock = threading.Lock()
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        with lock:
+            calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Concurrent Approval")
+    created = _create_agent(owner, account, "approval-race")
+    agent_id = created["id"]
+    _create_policy(owner, account, agent_id, "email", "send", "REQUIRE_APPROVAL")
+    submitted = _submit_email(created["api_key"], agent_id)
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    approval = _approval_for(action_id)
+    decided = owner.post(
+        f"/approvals/{approval.id}/decision",
+        json={"status": "approved", "comment": "Ship it"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert decided.status_code == 200, decided.text
+    outcomes = _race_execution(action_id, agent_id, created["api_key"])
+    assert sorted(outcomes) == [200, 409]
+    assert calls == [1]
+    assert _audit_count(action_id, "execution_succeeded") == 1
+    replay = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    assert replay.status_code == 409, replay.text
+    assert calls == [1]
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+    assert row is not None
+    assert row.execution_status == "succeeded"
+    assert row.decision == "REQUIRE_APPROVAL"
+
+
+def test_concurrent_stale_claim_reconciliation_records_one_recovery(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.config import settings
+    from app.security import executor
+
+    calls: list[int] = []
+    monkeypatch.setattr(executor, "invoke", lambda *args, **kwargs: calls.append(1))
+    owner = TestClient(app)
+    account = _register(owner, "Recovery Race")
+    created = _create_agent(owner, account, "recovery-race")
+    agent_id = created["id"]
+    _create_policy(owner, account, agent_id, "email", "send", "ALLOW")
+    submitted = _submit_email(created["api_key"], agent_id)
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+        assert row is not None
+        row.execution_status = "executing"
+        row.execution_claimed_at = datetime.now(timezone.utc) - timedelta(
+            seconds=settings.execution_claim_timeout_seconds + 5
+        )
+        db.commit()
+    outcomes = _race_execution(action_id, agent_id, created["api_key"])
+    assert outcomes == [409, 409]
+    assert calls == []
+    assert _audit_count(action_id, "execution_recovered") == 1
+    assert _audit_count(action_id, "execution_succeeded") == 0
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+    assert row is not None
+    assert row.execution_status == "unknown"
+    assert row.execution_result == {"outcome": "unknown"}
+    replay = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    assert replay.status_code == 409, replay.text
+    assert calls == []

@@ -1,5 +1,6 @@
 """API tests for the human approval workflow, using a temporary SQLite file."""
 
+import json
 import os
 import tempfile
 import threading
@@ -204,10 +205,14 @@ def test_approving_records_the_review_and_leaves_the_policy_decision():
     assert log.detail["approval_id"] == pending["approval_id"]
     assert log.detail["human_decision"] == "approved"
     assert log.detail["reviewer"] == "Ada Lovelace"
-    assert log.detail["comment"] == "Send it"
+    assert "comment" not in log.detail
+    assert "Send it" not in json.dumps(log.detail)
     assert log.detail["tool"] == "email"
     assert log.detail["action"] == "send"
-    assert log.detail["resource"] == "inbox"
+    assert "resource" not in log.detail
+    assert log.detail["resource_present"] is True
+    assert "inbox" not in json.dumps(log.detail)
+    assert log.detail["request_hash_bound"] is True
 
 
 def test_rejecting_stores_the_same_status_on_the_request():
@@ -321,6 +326,7 @@ def test_database_failure_rolls_back_the_decision(monkeypatch):
 
 def test_competing_decisions_create_one_audit_entry():
     pending = _pending("race-agent")
+    owner_id = uuid.UUID(_operator()["user_id"])
     barrier = threading.Barrier(2)
     outcomes: list[int] = []
     lock = threading.Lock()
@@ -332,7 +338,7 @@ def test_competing_decisions_create_one_audit_entry():
         try:
             payload = ApprovalDecision(status=decision, comment="race")
             try:
-                decide_approval(db, uuid.UUID(pending["approval_id"]), payload, reviewer, uuid.uuid4())
+                decide_approval(db, uuid.UUID(pending["approval_id"]), payload, reviewer, owner_id)
                 code = 200
             except HTTPException as exc:
                 code = exc.status_code

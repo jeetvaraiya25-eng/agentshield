@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.database.models import ActionRequest, Agent, Approval, AuditLog, Policy
 from app.schemas.actions import ActionRequestCreate, Decision
 from app.security.policy_engine import evaluate
+from app.security.request_hash import canonical_request_hash
 
 # The caller never chooses these values.
 _STATUS_FOR_DECISION = {
@@ -36,6 +37,14 @@ def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest
         arguments=payload.arguments,
         decision=outcome.decision.value,
         status=_STATUS_FOR_DECISION[outcome.decision],
+        request_hash=canonical_request_hash(
+            agent.id,
+            payload.tool,
+            payload.action,
+            payload.resource,
+            payload.arguments,
+        ),
+        execution_status="not_started",
     )
     db.add(action_request)
     try:
@@ -94,7 +103,7 @@ def _requested_log(agent_id, action_request: ActionRequest) -> AuditLog:
         detail={
             "tool": action_request.tool,
             "action": action_request.action,
-            "resource": action_request.resource,
+            "resource_present": action_request.resource is not None,
         },
     )
 
@@ -108,7 +117,7 @@ def _decided_log(agent_id, action_request: ActionRequest, outcome) -> AuditLog:
         detail={
             "tool": action_request.tool,
             "action": action_request.action,
-            "resource": action_request.resource,
+            "resource_present": action_request.resource is not None,
             "reason": outcome.reason,
             "matched_policy_id": outcome.matched_policy_id,
         },

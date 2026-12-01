@@ -1,20 +1,23 @@
 """Record an action request after the policy engine decides.
 
-The decision and status come from the interceptor. This route does not run tools.
+POST /actions stores the decision. It does not run a tool.
+POST /actions/{id}/execute is the only route that can call a registered simulator.
 """
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.database.models import ActionRequest, Agent
-from app.schemas.actions import ActionRequestCreate, ActionRequestRead
+from app.schemas.actions import ActionRequestCreate, ActionRequestRead, ExecutionRead
 from app.security.access import owned_action, owned_agent
+from app.security.credentials import parse_agent_key
 from app.security.dependencies import HumanAuth, get_authenticated_agent, get_current_user
+from app.security.executor import execute_action
 from app.security.interceptor import intercept_action
 
 router = APIRouter(prefix="/actions", tags=["Actions"])
@@ -40,6 +43,36 @@ def create_action(
     if agent.status != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This agent is inactive.")
     return intercept_action(db, payload)
+
+
+@router.post("/{action_id}/execute", response_model=ExecutionRead)
+async def execute_stored_action(
+    action_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    agent: Agent = Depends(get_authenticated_agent),
+) -> ExecutionRead:
+    """Run the stored action. A request body is rejected, and the key must match the agent."""
+    raw_body = await request.body()
+    if raw_body.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Execution does not accept a request body.",
+        )
+    token = _bearer_token(request)
+    parsed = parse_agent_key(token) if token else None
+    if parsed is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key.")
+    key_id, secret = parsed
+    return execute_action(db, action_id, agent.id, key_id, secret)
+
+
+def _bearer_token(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    return token.strip()
 
 
 @router.get("/agent/{agent_id}", response_model=list[ActionRequestRead])

@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     # Pepper for HMAC hashes of agent secrets and human session secrets. Empty means auth fails closed.
     api_key_pepper: str = ""
     session_ttl_hours: int = Field(default=12, ge=1)
+    # Pending approvals can be decided until created_at plus this many hours.
+    # Approved execution is allowed until the server-assigned expires_at, which
+    # is the decision time plus this same duration. The two deadlines are separate.
+    approval_ttl_hours: int = Field(default=24, ge=1)
+    # A claim older than this is reconciled to unknown. It is not run again.
+    execution_claim_timeout_seconds: int = Field(default=120, ge=1)
     environment: str = "development"
     # lax or strict for same-site deployments. none is only valid when cookies are Secure.
     cookie_samesite: str = "lax"

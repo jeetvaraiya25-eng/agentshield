@@ -25,7 +25,11 @@ class ApprovalCreate(BaseModel):
 
 
 class ApprovalDecision(BaseModel):
-    """The human choice. The reviewer name comes from the logged-in user."""
+    """The human choice. The reviewer name comes from the logged-in user.
+
+    Request hashes, expiry timestamps, and reviewer identity are not accepted
+    from the client. Extra fields are ignored.
+    """
 
     status: ApprovalStatus
     comment: str | None = None
@@ -39,7 +43,14 @@ class ApprovalDecision(BaseModel):
 
 
 class ApprovalRead(BaseModel):
-    """A stored approval, including when it was opened and when it was decided."""
+    """A stored approval, including when it was opened and when it was decided.
+
+    pending_expires_at is the deadline for making the human decision. expires_at
+    is the deadline for executing an approved action. It stays empty until the
+    server approves the row. effectively_expired is calculated by the server.
+    It is true when a pending decision window or an approved execution window
+    has closed. The stored status remains pending or approved.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -51,3 +62,6 @@ class ApprovalRead(BaseModel):
     comment: str | None
     created_at: datetime
     decided_at: datetime | None
+    expires_at: datetime | None = None
+    pending_expires_at: datetime
+    effectively_expired: bool
