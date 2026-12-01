@@ -1,0 +1,42 @@
+"""Request and response shapes for an action an agent wants to perform."""
+
+from datetime import datetime
+from enum import Enum
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Decision(str, Enum):
+    """The three outcomes the policy engine can return. Values match the database text."""
+
+    ALLOW = "ALLOW"
+    BLOCK = "BLOCK"
+    REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
+
+
+class ActionRequestCreate(BaseModel):
+    """What an agent sends when it asks to use a tool. The decision is filled in later."""
+
+    agent_id: UUID
+    tool: str = Field(min_length=1, max_length=80)
+    action: str = Field(min_length=1, max_length=80)
+    resource: str | None = None
+    arguments: dict = Field(default_factory=dict)
+    status: str = Field(default="received", min_length=1, max_length=32)
+
+
+class ActionRequestRead(BaseModel):
+    """A stored action request, including any decision already recorded."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    agent_id: UUID
+    tool: str
+    action: str
+    resource: str | None
+    arguments: dict
+    decision: Decision | None
+    status: str
+    created_at: datetime
