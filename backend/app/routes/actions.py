@@ -1,7 +1,6 @@
-"""Record an action request and an audit log.
+"""Record an action request after the policy engine decides.
 
-Saving a request does not run the tool and does not make a security decision.
-The policy engine will do that in a later step.
+The decision and status come from the interceptor. This route does not run tools.
 """
 
 from uuid import UUID
@@ -12,8 +11,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.database.models import ActionRequest, Agent, AuditLog
+from app.database.models import ActionRequest, Agent
 from app.schemas.actions import ActionRequestCreate, ActionRequestRead
+from app.security.interceptor import intercept_action
 
 router = APIRouter(prefix="/actions", tags=["Actions"])
 
@@ -38,41 +38,8 @@ def _agent_or_404(db: Session, agent_id: UUID) -> Agent:
 
 @router.post("", response_model=ActionRequestRead, status_code=status.HTTP_201_CREATED)
 def create_action(payload: ActionRequestCreate, db: Session = Depends(get_db)) -> ActionRequest:
-    """Store the request and an audit row in one transaction."""
-    agent = _agent_or_404(db, payload.agent_id)
-    action_request = ActionRequest(
-        agent_id=agent.id,
-        tool=payload.tool,
-        action=payload.action,
-        resource=payload.resource,
-        arguments=payload.arguments,
-        decision=None,
-        status=payload.status,
-    )
-    db.add(action_request)
-    try:
-        # Flush gives the request an id before the audit row points at it.
-        # Commit happens once, after both rows are added.
-        db.flush()
-        db.add(
-            AuditLog(
-                agent_id=agent.id,
-                action_request_id=action_request.id,
-                event_type="action_requested",
-                decision=None,
-                detail={
-                    "tool": action_request.tool,
-                    "action": action_request.action,
-                    "resource": action_request.resource,
-                },
-            )
-        )
-        db.commit()
-        db.refresh(action_request)
-    except SQLAlchemyError:
-        db.rollback()
-        raise _database_unavailable()
-    return action_request
+    """Evaluate the request and store the decision. The submitted status is not accepted."""
+    return intercept_action(db, payload)
 
 
 @router.get("/agent/{agent_id}", response_model=list[ActionRequestRead])

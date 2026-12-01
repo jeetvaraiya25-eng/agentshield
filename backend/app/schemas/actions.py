@@ -16,14 +16,16 @@ class Decision(str, Enum):
 
 
 class ActionRequestCreate(BaseModel):
-    """What an agent sends when it asks to use a tool. The decision is filled in later."""
+    """What an agent sends when it asks to use a tool.
+
+    The server chooses the decision and status. A caller cannot set them.
+    """
 
     agent_id: UUID
     tool: str = Field(min_length=1, max_length=80)
     action: str = Field(min_length=1, max_length=80)
     resource: str | None = None
     arguments: dict = Field(default_factory=dict)
-    status: str = Field(default="received", min_length=1, max_length=32)
 
 
 class ActionRequestRead(BaseModel):

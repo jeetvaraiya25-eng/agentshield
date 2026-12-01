@@ -1,0 +1,115 @@
+"""Record an action request only after the policy engine decides.
+
+This module does not run tools and does not call an AI model. ALLOW means a
+policy permitted the request. It does not mean the action was executed or
+that a person approved it.
+"""
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.database.models import ActionRequest, Agent, Approval, AuditLog, Policy
+from app.schemas.actions import ActionRequestCreate, Decision
+from app.security.policy_engine import evaluate
+
+# The caller never chooses these values.
+_STATUS_FOR_DECISION = {
+    Decision.ALLOW: "allowed",
+    Decision.BLOCK: "blocked",
+    Decision.REQUIRE_APPROVAL: "pending_approval",
+}
+
+
+def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest:
+    """Evaluate one request and store the decision in a single transaction."""
+    agent = _agent_or_404(db, payload.agent_id)
+    policies = _policies_for_agent(db, agent.id)
+    outcome = evaluate(str(agent.id), payload.tool, payload.action, policies)
+
+    action_request = ActionRequest(
+        agent_id=agent.id,
+        tool=payload.tool,
+        action=payload.action,
+        resource=payload.resource,
+        arguments=payload.arguments,
+        decision=outcome.decision.value,
+        status=_STATUS_FOR_DECISION[outcome.decision],
+    )
+    db.add(action_request)
+    try:
+        db.flush()
+        db.add(_requested_log(agent.id, action_request))
+        db.add(_decided_log(agent.id, action_request, outcome))
+        if outcome.decision is Decision.REQUIRE_APPROVAL:
+            db.add(
+                Approval(
+                    action_request_id=action_request.id,
+                    status="pending",
+                    reviewer=None,
+                    comment=None,
+                    decided_at=None,
+                )
+            )
+        db.commit()
+        db.refresh(action_request)
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    return action_request
+
+
+def _agent_or_404(db: Session, agent_id) -> Agent:
+    try:
+        agent = db.get(Agent, agent_id)
+    except SQLAlchemyError:
+        raise _database_unavailable()
+    if agent is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
+    return agent
+
+
+def _policies_for_agent(db: Session, agent_id) -> list[Policy]:
+    """Load only this agent's policies. Disabled rows are included and ignored by the engine."""
+    try:
+        return list(db.scalars(select(Policy).where(Policy.agent_id == agent_id)).all())
+    except SQLAlchemyError:
+        raise _database_unavailable()
+
+
+def _requested_log(agent_id, action_request: ActionRequest) -> AuditLog:
+    return AuditLog(
+        agent_id=agent_id,
+        action_request_id=action_request.id,
+        event_type="action_requested",
+        decision=None,
+        detail={
+            "tool": action_request.tool,
+            "action": action_request.action,
+            "resource": action_request.resource,
+        },
+    )
+
+
+def _decided_log(agent_id, action_request: ActionRequest, outcome) -> AuditLog:
+    return AuditLog(
+        agent_id=agent_id,
+        action_request_id=action_request.id,
+        event_type="action_decided",
+        decision=outcome.decision.value,
+        detail={
+            "tool": action_request.tool,
+            "action": action_request.action,
+            "resource": action_request.resource,
+            "reason": outcome.reason,
+            "matched_policy_id": outcome.matched_policy_id,
+        },
+    )
+
+
+def _database_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="The database could not complete the request.",
+    )
