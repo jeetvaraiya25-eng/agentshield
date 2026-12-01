@@ -25,18 +25,10 @@ class ApprovalCreate(BaseModel):
 
 
 class ApprovalDecision(BaseModel):
-    """The human choice. Pending is not accepted here, and the reviewer is required."""
+    """The human choice. The reviewer name comes from the logged-in user."""
 
     status: ApprovalStatus
-    reviewer: str = Field(min_length=1, max_length=120)
     comment: str | None = None
-
-    @field_validator("reviewer", mode="before")
-    @classmethod
-    def reviewer_must_have_text(cls, value: object) -> object:
-        if isinstance(value, str):
-            return value.strip()
-        return value
 
     @field_validator("status")
     @classmethod
@@ -55,6 +47,7 @@ class ApprovalRead(BaseModel):
     action_request_id: UUID
     status: ApprovalStatus
     reviewer: str | None
+    reviewer_user_id: UUID | None
     comment: str | None
     created_at: datetime
     decided_at: datetime | None

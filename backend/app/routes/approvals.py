@@ -13,9 +13,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.database.models import ActionRequest, Approval, AuditLog
+from app.database.models import ActionRequest, Agent, Approval, AuditLog
 from app.schemas.actions import Decision
 from app.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalStatus
+from app.security.access import owned_approval
+from app.security.dependencies import HumanAuth, get_current_user, require_csrf
 
 router = APIRouter(prefix="/approvals", tags=["Approvals"])
 
@@ -46,12 +48,15 @@ def _not_requiring_approval() -> HTTPException:
 def list_approvals(
     approval_status: ApprovalStatus = Query(default=ApprovalStatus.PENDING, alias="status"),
     db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(get_current_user),
 ) -> list[Approval]:
-    """Return approvals of one status, newest first. The default status is pending."""
+    """Return this user's approvals of one status, newest first. The default status is pending."""
     try:
         rows = db.scalars(
             select(Approval)
-            .where(Approval.status == approval_status.value)
+            .join(ActionRequest, Approval.action_request_id == ActionRequest.id)
+            .join(Agent, ActionRequest.agent_id == Agent.id)
+            .where(Approval.status == approval_status.value, Agent.owner_user_id == auth.user.id)
             .order_by(Approval.created_at.desc(), Approval.id.desc())
         ).all()
     except SQLAlchemyError:
@@ -60,15 +65,13 @@ def list_approvals(
 
 
 @router.get("/{approval_id}", response_model=ApprovalRead)
-def get_approval(approval_id: UUID, db: Session = Depends(get_db)) -> Approval:
-    """Return one approval, or 404 when the id is unknown."""
-    try:
-        approval = db.get(Approval, approval_id)
-    except SQLAlchemyError:
-        raise _database_unavailable()
-    if approval is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found.")
-    return approval
+def get_approval(
+    approval_id: UUID,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(get_current_user),
+) -> Approval:
+    """Return one approval owned through its agent, or 404."""
+    return owned_approval(db, approval_id, auth.user.id)
 
 
 @router.post("/{approval_id}/decision", response_model=ApprovalRead)
@@ -76,12 +79,20 @@ def decide_approval_route(
     approval_id: UUID,
     payload: ApprovalDecision,
     db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(require_csrf),
 ) -> Approval:
-    """Record a human decision for one pending approval."""
-    return decide_approval(db, approval_id, payload)
+    """Record a human decision. The reviewer comes from the logged-in user."""
+    owned_approval(db, approval_id, auth.user.id)
+    return decide_approval(db, approval_id, payload, auth.user.name, auth.user.id)
 
 
-def decide_approval(db: Session, approval_id: UUID, payload: ApprovalDecision) -> Approval:
+def decide_approval(
+    db: Session,
+    approval_id: UUID,
+    payload: ApprovalDecision,
+    reviewer: str,
+    reviewer_user_id: UUID,
+) -> Approval:
     """Approve or reject one pending approval in a single transaction.
 
     The approval row is claimed with an update that matches only while it is
@@ -118,7 +129,8 @@ def decide_approval(db: Session, approval_id: UUID, payload: ApprovalDecision) -
             )
             .values(
                 status=payload.status.value,
-                reviewer=payload.reviewer,
+                reviewer=reviewer,
+                reviewer_user_id=reviewer_user_id,
                 comment=payload.comment,
                 decided_at=decided_at,
             )
@@ -143,7 +155,7 @@ def decide_approval(db: Session, approval_id: UUID, payload: ApprovalDecision) -
             db.rollback()
             raise _not_requiring_approval()
 
-        db.add(_approval_log(approval.id, action_request, payload))
+        db.add(_approval_log(approval.id, action_request, payload, reviewer, reviewer_user_id))
         db.commit()
         db.refresh(approval)
     except HTTPException:
@@ -170,7 +182,13 @@ def _decision_lost(db: Session, approval_id: UUID) -> HTTPException:
     return _already_decided()
 
 
-def _approval_log(approval_id: UUID, action_request: ActionRequest, payload: ApprovalDecision) -> AuditLog:
+def _approval_log(
+    approval_id: UUID,
+    action_request: ActionRequest,
+    payload: ApprovalDecision,
+    reviewer: str,
+    reviewer_user_id: UUID,
+) -> AuditLog:
     return AuditLog(
         agent_id=action_request.agent_id,
         action_request_id=action_request.id,
@@ -179,7 +197,8 @@ def _approval_log(approval_id: UUID, action_request: ActionRequest, payload: App
         detail={
             "approval_id": str(approval_id),
             "human_decision": payload.status.value,
-            "reviewer": payload.reviewer,
+            "reviewer": reviewer,
+            "reviewer_user_id": str(reviewer_user_id),
             "comment": payload.comment,
             "tool": action_request.tool,
             "action": action_request.action,

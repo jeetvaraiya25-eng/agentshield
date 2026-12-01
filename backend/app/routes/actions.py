@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.database.models import ActionRequest, Agent
 from app.schemas.actions import ActionRequestCreate, ActionRequestRead
+from app.security.access import owned_action, owned_agent
+from app.security.dependencies import HumanAuth, get_authenticated_agent, get_current_user
 from app.security.interceptor import intercept_action
 
 router = APIRouter(prefix="/actions", tags=["Actions"])
@@ -26,26 +28,28 @@ def _database_unavailable() -> HTTPException:
     )
 
 
-def _agent_or_404(db: Session, agent_id: UUID) -> Agent:
-    try:
-        agent = db.get(Agent, agent_id)
-    except SQLAlchemyError:
-        raise _database_unavailable()
-    if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
-    return agent
-
-
 @router.post("", response_model=ActionRequestRead, status_code=status.HTTP_201_CREATED)
-def create_action(payload: ActionRequestCreate, db: Session = Depends(get_db)) -> ActionRequest:
-    """Evaluate the request and store the decision. The submitted status is not accepted."""
+def create_action(
+    payload: ActionRequestCreate,
+    db: Session = Depends(get_db),
+    agent: Agent = Depends(get_authenticated_agent),
+) -> ActionRequest:
+    """Check the API key, then let the interceptor decide. A human session is not accepted."""
+    if payload.agent_id != agent.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The API key does not match this agent.")
+    if agent.status != "active":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This agent is inactive.")
     return intercept_action(db, payload)
 
 
 @router.get("/agent/{agent_id}", response_model=list[ActionRequestRead])
-def list_agent_actions(agent_id: UUID, db: Session = Depends(get_db)) -> list[ActionRequest]:
+def list_agent_actions(
+    agent_id: UUID,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(get_current_user),
+) -> list[ActionRequest]:
     """Return one agent's requests, newest first. No requests gives an empty list."""
-    _agent_or_404(db, agent_id)
+    owned_agent(db, agent_id, auth.user.id)
     try:
         actions = db.scalars(
             select(ActionRequest)
@@ -58,12 +62,10 @@ def list_agent_actions(agent_id: UUID, db: Session = Depends(get_db)) -> list[Ac
 
 
 @router.get("/{action_id}", response_model=ActionRequestRead)
-def get_action(action_id: UUID, db: Session = Depends(get_db)) -> ActionRequest:
-    """Return one stored request, or 404 when the id is unknown."""
-    try:
-        action_request = db.get(ActionRequest, action_id)
-    except SQLAlchemyError:
-        raise _database_unavailable()
-    if action_request is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action request not found.")
-    return action_request
+def get_action(
+    action_id: UUID,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(get_current_user),
+) -> ActionRequest:
+    """Return one stored request owned through its agent, or 404."""
+    return owned_action(db, action_id, auth.user.id)

@@ -1,0 +1,516 @@
+"""Opt-in API tests against the local PostgreSQL database.
+
+These tests are skipped unless TEST_DATABASE_URL names the local
+agentshield_test database on port 5433. They use the FastAPI application and
+its PostgreSQL connection. They do not create tables. Cleanup deletes only
+rows created by the test, and only after confirming the connected database.
+"""
+
+import os
+import threading
+import uuid
+from urllib.parse import urlparse
+
+import pytest
+
+_RAW_TEST_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
+if not _RAW_TEST_URL:
+    pytest.skip(
+        "PostgreSQL integration tests are opt-in. Set TEST_DATABASE_URL to the local agentshield_test database.",
+        allow_module_level=True,
+    )
+
+
+def _approved_database_url(url: str) -> str:
+    """Accept only the local test database. The password is never included in errors."""
+    parsed = urlparse(url)
+    host = parsed.hostname
+    database = parsed.path.lstrip("/").split("/", 1)[0]
+    if parsed.scheme not in {"postgresql+psycopg", "postgresql"}:
+        pytest.fail("Refusing tests: TEST_DATABASE_URL must be a PostgreSQL URL.", pytrace=False)
+    if host not in {"localhost", "127.0.0.1"} or parsed.port != 5433:
+        pytest.fail("Refusing tests: TEST_DATABASE_URL must target localhost port 5433.", pytrace=False)
+    if database != "agentshield_test" or parsed.username != "agentshield" or not parsed.password:
+        pytest.fail(
+            "Refusing tests: TEST_DATABASE_URL must use the agentshield user and agentshield_test database.",
+            pytrace=False,
+        )
+    if parsed.scheme == "postgresql":
+        return "postgresql+psycopg://" + url.removeprefix("postgresql://")
+    return url
+
+
+os.environ["DATABASE_URL"] = _approved_database_url(_RAW_TEST_URL)
+os.environ["API_KEY_PEPPER"] = "pg-integration-pepper-not-a-secret"
+os.environ["ENVIRONMENT"] = "development"
+os.environ["COOKIE_SAMESITE"] = "lax"
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, func, select, text
+
+from app.database.connection import SessionLocal, engine
+from app.database.models import (
+    ActionRequest,
+    Agent,
+    AgentCredential,
+    Approval,
+    AuditLog,
+    BenchmarkResult,
+    Policy,
+    User,
+    UserSession,
+)
+from app.main import app
+from app.routes.approvals import decide_approval
+from app.schemas.approvals import ApprovalDecision
+from tests.auth_helpers import bearer, csrf_headers, register_user
+
+_TABLES = (
+    User,
+    Agent,
+    Policy,
+    ActionRequest,
+    Approval,
+    AuditLog,
+    AgentCredential,
+    UserSession,
+    BenchmarkResult,
+)
+_created_user_ids: list[uuid.UUID] = []
+
+
+def _assert_connected_test_database() -> None:
+    """Stop before any cleanup when the connection is not the approved database."""
+    if engine is None or SessionLocal is None:
+        raise RuntimeError("Refusing tests because the application database engine is not configured.")
+    url = engine.url
+    if (
+        url.host not in {"localhost", "127.0.0.1"}
+        or url.port != 5433
+        or url.database != "agentshield_test"
+        or url.username != "agentshield"
+    ):
+        raise RuntimeError("Refusing tests because the engine does not target the local agentshield_test database.")
+    with SessionLocal() as db:
+        identity = db.execute(text("SELECT current_database(), current_user")).one()
+    if tuple(identity) != ("agentshield_test", "agentshield"):
+        raise RuntimeError("Refusing tests because the connection is not agentshield_test as agentshield.")
+
+
+def _table_counts() -> dict[str, int]:
+    _assert_connected_test_database()
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        return {
+            model.__tablename__: int(db.scalar(select(func.count()).select_from(model)) or 0)
+            for model in _TABLES
+        }
+
+
+def _delete_created_users(user_ids: list[uuid.UUID]) -> None:
+    """Delete one test's rows in foreign-key order. Other rows are left alone."""
+    if not user_ids:
+        return
+    _assert_connected_test_database()
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        identity = db.execute(text("SELECT current_database(), current_user")).one()
+        if tuple(identity) != ("agentshield_test", "agentshield"):
+            db.rollback()
+            raise RuntimeError("Refusing to delete rows from an unapproved database.")
+        agent_ids = list(db.scalars(select(Agent.id).where(Agent.owner_user_id.in_(user_ids))).all())
+        if agent_ids:
+            request_ids = list(
+                db.scalars(select(ActionRequest.id).where(ActionRequest.agent_id.in_(agent_ids))).all()
+            )
+            if request_ids:
+                db.execute(delete(Approval).where(Approval.action_request_id.in_(request_ids)))
+                db.execute(delete(AuditLog).where(AuditLog.action_request_id.in_(request_ids)))
+            db.execute(delete(AuditLog).where(AuditLog.agent_id.in_(agent_ids)))
+            db.execute(delete(ActionRequest).where(ActionRequest.agent_id.in_(agent_ids)))
+            db.execute(delete(Policy).where(Policy.agent_id.in_(agent_ids)))
+            db.execute(delete(AgentCredential).where(AgentCredential.agent_id.in_(agent_ids)))
+            db.execute(delete(Agent).where(Agent.id.in_(agent_ids)))
+        db.execute(delete(UserSession).where(UserSession.user_id.in_(user_ids)))
+        result = db.execute(delete(User).where(User.id.in_(user_ids)))
+        if result.rowcount != len(user_ids):
+            db.rollback()
+            raise RuntimeError("Refusing cleanup because the user delete did not match the created rows.")
+        db.commit()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _require_empty_approved_database():
+    _assert_connected_test_database()
+    before = _table_counts()
+    if any(before.values()):
+        pytest.fail(f"Refusing to run because agentshield_test already has rows: {before}", pytrace=False)
+    yield
+    after = _table_counts()
+    assert after == {model.__tablename__: 0 for model in _TABLES}
+
+
+@pytest.fixture(autouse=True)
+def _remove_rows_created_by_the_test():
+    _created_user_ids.clear()
+    yield
+    created = list(_created_user_ids)
+    _delete_created_users(created)
+    _created_user_ids.clear()
+
+
+def _register(client: TestClient, name: str) -> dict[str, str]:
+    account = register_user(client, name)
+    _created_user_ids.append(uuid.UUID(account["user_id"]))
+    return account
+
+
+def _create_agent(client: TestClient, account: dict[str, str], name: str) -> dict:
+    response = client.post("/agents", json={"name": name}, headers=csrf_headers(account["csrf_token"]))
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _create_policy(client: TestClient, account: dict[str, str], agent_id: str, tool: str, action: str, effect: str) -> dict:
+    response = client.post(
+        "/policies",
+        json={"agent_id": agent_id, "name": f"{effect}-{tool}", "tool": tool, "action": action, "effect": effect},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _submit(api_key: str, agent_id: str, tool: str, action: str):
+    return TestClient(app).post(
+        "/actions",
+        json={"agent_id": agent_id, "tool": tool, "action": action},
+        headers=bearer(api_key),
+    )
+
+
+def _approval_for(action_id: str) -> Approval:
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        approval = db.scalar(select(Approval).where(Approval.action_request_id == uuid.UUID(action_id)))
+        assert approval is not None
+        db.expunge(approval)
+        return approval
+
+
+def _audit_count(action_id: str, event_type: str) -> int:
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        count = db.scalar(
+            select(func.count())
+            .select_from(AuditLog)
+            .where(AuditLog.action_request_id == uuid.UUID(action_id), AuditLog.event_type == event_type)
+        )
+    return int(count or 0)
+
+
+def test_register_login_logout_csrf_and_unauthenticated_access():
+    client = TestClient(app)
+    email = f"pg-auth-{uuid.uuid4()}@example.com"
+    registered = client.post(
+        "/auth/register",
+        json={"email": email, "name": "Postgres Owner", "password": "correct-horse-1"},
+    )
+    assert registered.status_code == 201, registered.text
+    account = registered.json()
+    _created_user_ids.append(uuid.UUID(account["user"]["id"]))
+    cookies = [value.lower() for value in registered.headers.get_list("set-cookie")]
+    session_cookie = next(value for value in cookies if "agentshield_session=" in value)
+    csrf_cookie = next(value for value in cookies if "agentshield_csrf=" in value)
+    assert "httponly" in session_cookie
+    assert "samesite=lax" in session_cookie
+    assert "httponly" not in csrf_cookie
+    assert client.cookies.get("agentshield_session")
+    assert client.cookies.get("agentshield_csrf") == account["csrf_token"]
+
+    assert TestClient(app).get("/agents").status_code == 401
+    assert client.post("/agents", json={"name": "missing-csrf"}).status_code == 403
+    assert client.post(
+        "/agents",
+        json={"name": "wrong-csrf"},
+        headers={"X-CSRF-Token": "not-the-token"},
+    ).status_code == 403
+
+    first_cookie = client.cookies.get("agentshield_session")
+    client.cookies.clear()
+    logged_in = client.post("/auth/login", json={"email": email, "password": "correct-horse-1"})
+    assert logged_in.status_code == 200, logged_in.text
+    assert logged_in.json()["user"]["id"] == account["user"]["id"]
+    assert client.get("/agents").status_code == 200
+    stale = TestClient(app)
+    stale.cookies.set("agentshield_session", first_cookie)
+    assert stale.get("/agents").status_code == 401
+
+    current_cookie = client.cookies.get("agentshield_session")
+    logged_out = client.post("/auth/logout", headers=csrf_headers(logged_in.json()["csrf_token"]))
+    assert logged_out.status_code == 204
+    revoked = TestClient(app)
+    revoked.cookies.set("agentshield_session", current_cookie)
+    assert revoked.get("/agents").status_code == 401
+
+
+def test_agent_ownership_and_api_key_rotation():
+    owner = TestClient(app)
+    account = _register(owner, "Key Owner")
+    created = _create_agent(owner, account, "postgres-agent")
+    agent_id = created["id"]
+    first_key = created["api_key"]
+    secret = first_key.split(".", 1)[1]
+    assert first_key.startswith("ash_agent_")
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        agent = db.get(Agent, uuid.UUID(agent_id))
+    assert agent is not None
+    assert str(agent.owner_user_id) == account["user_id"]
+
+    listed = owner.get(f"/agents/{agent_id}")
+    credentials = owner.get(f"/agents/{agent_id}/credentials")
+    assert listed.status_code == 200
+    assert first_key not in listed.text
+    assert secret not in listed.text
+    assert secret not in credentials.text
+    assert "secret_hash" not in credentials.text
+
+    _create_policy(owner, account, agent_id, "email", "send", "ALLOW")
+    rotated = owner.post(
+        f"/agents/{agent_id}/credentials",
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert rotated.status_code == 201, rotated.text
+    second_key = rotated.json()["api_key"]
+    assert second_key != first_key
+    assert _submit(second_key, agent_id, "email", "send").status_code == 201
+
+    revoked = owner.post(
+        f"/agents/{agent_id}/credentials/{rotated.json()['id']}/revoke",
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["status"] == "revoked"
+    with SessionLocal() as db:
+        before = db.scalar(
+            select(func.count()).select_from(ActionRequest).where(ActionRequest.agent_id == uuid.UUID(agent_id))
+        )
+    assert _submit(second_key, agent_id, "email", "send").status_code == 401
+    with SessionLocal() as db:
+        after = db.scalar(
+            select(func.count()).select_from(ActionRequest).where(ActionRequest.agent_id == uuid.UUID(agent_id))
+        )
+    assert after == before
+    assert _submit(first_key, agent_id, "email", "send").status_code == 201
+
+
+def test_policy_decisions_statuses_and_audit_records():
+    owner = TestClient(app)
+    account = _register(owner, "Policy Owner")
+    created = _create_agent(owner, account, "policy-agent")
+    agent_id = created["id"]
+    _create_policy(owner, account, agent_id, "email", "send", "ALLOW")
+    _create_policy(owner, account, agent_id, "files", "delete", "BLOCK")
+    _create_policy(owner, account, agent_id, "payments", "charge", "REQUIRE_APPROVAL")
+
+    allowed = _submit(created["api_key"], agent_id, "email", "send")
+    blocked = _submit(created["api_key"], agent_id, "files", "delete")
+    held = _submit(created["api_key"], agent_id, "payments", "charge")
+    unmatched = _submit(created["api_key"], agent_id, "calendar", "create")
+    assert allowed.status_code == blocked.status_code == held.status_code == unmatched.status_code == 201
+
+    assert allowed.json()["decision"] == "ALLOW"
+    assert allowed.json()["status"] == "allowed"
+    assert blocked.json()["decision"] == "BLOCK"
+    assert blocked.json()["status"] == "blocked"
+    assert held.json()["decision"] == "REQUIRE_APPROVAL"
+    assert held.json()["status"] == "pending_approval"
+    assert unmatched.json()["decision"] == "BLOCK"
+    assert unmatched.json()["status"] == "blocked"
+
+    for action_id, decision in (
+        (allowed.json()["id"], "ALLOW"),
+        (blocked.json()["id"], "BLOCK"),
+        (held.json()["id"], "REQUIRE_APPROVAL"),
+        (unmatched.json()["id"], "BLOCK"),
+    ):
+        assert _audit_count(action_id, "action_requested") == 1
+        assert _audit_count(action_id, "action_decided") == 1
+        assert SessionLocal is not None
+        with SessionLocal() as db:
+            decided = db.scalar(
+                select(AuditLog).where(
+                    AuditLog.action_request_id == uuid.UUID(action_id),
+                    AuditLog.event_type == "action_decided",
+                )
+            )
+        assert decided is not None
+        assert decided.decision == decision
+
+    approval = _approval_for(held.json()["id"])
+    assert approval.status == "pending"
+    assert approval.reviewer_user_id is None
+    with SessionLocal() as db:
+        unmatched_log = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action_request_id == uuid.UUID(unmatched.json()["id"]),
+                AuditLog.event_type == "action_decided",
+            )
+        )
+    assert unmatched_log is not None
+    assert unmatched_log.detail["matched_policy_id"] is None
+
+
+def test_approve_reject_and_repeat_decision():
+    owner = TestClient(app)
+    account = _register(owner, "Reviewer Owner")
+    created = _create_agent(owner, account, "approval-agent")
+    agent_id = created["id"]
+    _create_policy(owner, account, agent_id, "payments", "charge", "REQUIRE_APPROVAL")
+    first = _submit(created["api_key"], agent_id, "payments", "charge")
+    second = _submit(created["api_key"], agent_id, "payments", "charge")
+    assert first.status_code == second.status_code == 201
+    approve_id = str(_approval_for(first.json()["id"]).id)
+    reject_id = str(_approval_for(second.json()["id"]).id)
+
+    approved = owner.post(
+        f"/approvals/{approve_id}/decision",
+        json={"status": "approved", "reviewer": "Eve"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    rejected = owner.post(
+        f"/approvals/{reject_id}/decision",
+        json={"status": "rejected", "reviewer": "Eve"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert approved.status_code == rejected.status_code == 200
+    assert approved.json()["reviewer"] == "Reviewer Owner"
+    assert approved.json()["reviewer_user_id"] == account["user_id"]
+    assert rejected.json()["reviewer_user_id"] == account["user_id"]
+
+    repeated = owner.post(
+        f"/approvals/{approve_id}/decision",
+        json={"status": "rejected"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert repeated.status_code == 409
+
+    for action_id, human_status in ((first.json()["id"], "approved"), (second.json()["id"], "rejected")):
+        stored = owner.get(f"/actions/{action_id}")
+        assert stored.status_code == 200
+        assert stored.json()["decision"] == "REQUIRE_APPROVAL"
+        assert stored.json()["status"] == human_status
+        assert _audit_count(action_id, "approval_decided") == 1
+
+
+def test_second_user_cannot_access_another_users_resources():
+    owner = TestClient(app)
+    intruder = TestClient(app)
+    owner_account = _register(owner, "Resource Owner")
+    intruder_account = _register(intruder, "Intruder")
+    created = _create_agent(owner, owner_account, "private-agent")
+    agent_id = created["id"]
+    policy = _create_policy(owner, owner_account, agent_id, "payments", "charge", "REQUIRE_APPROVAL")
+    submitted = _submit(created["api_key"], agent_id, "payments", "charge")
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    approval_id = str(_approval_for(action_id).id)
+
+    assert intruder.get(f"/agents/{agent_id}").status_code == 404
+    assert agent_id not in {row["id"] for row in intruder.get("/agents").json()}
+    assert intruder.get(f"/policies/{agent_id}").status_code == 404
+    assert intruder.patch(
+        f"/policies/{policy['id']}",
+        json={"enabled": False},
+        headers=csrf_headers(intruder_account["csrf_token"]),
+    ).status_code == 404
+    assert intruder.get(f"/agents/{agent_id}/credentials").status_code == 404
+    assert intruder.post(
+        f"/agents/{agent_id}/credentials",
+        headers=csrf_headers(intruder_account["csrf_token"]),
+    ).status_code == 404
+    assert intruder.post(
+        f"/agents/{agent_id}/credentials/{created['credential_id']}/revoke",
+        headers=csrf_headers(intruder_account["csrf_token"]),
+    ).status_code == 404
+    assert intruder.get(f"/actions/{action_id}").status_code == 404
+    assert intruder.get(f"/actions/agent/{agent_id}").status_code == 404
+    assert intruder.get(f"/approvals/{approval_id}").status_code == 404
+    assert approval_id not in {row["id"] for row in intruder.get("/approvals").json()}
+    refused = intruder.post(
+        f"/approvals/{approval_id}/decision",
+        json={"status": "approved"},
+        headers=csrf_headers(intruder_account["csrf_token"]),
+    )
+    assert refused.status_code == 404
+    assert _approval_for(action_id).status == "pending"
+
+
+def test_inactive_agent_submission_writes_nothing():
+    owner = TestClient(app)
+    account = _register(owner, "Inactive Owner")
+    created = _create_agent(owner, account, "inactive-agent")
+    agent_id = created["id"]
+    changed = owner.patch(
+        f"/agents/{agent_id}",
+        json={"status": "inactive"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert changed.status_code == 200, changed.text
+    before = _table_counts()
+    rejected = _submit(created["api_key"], agent_id, "email", "send")
+    assert rejected.status_code == 403
+    assert _table_counts() == before
+
+
+def test_competing_approval_decisions_create_one_audit_record():
+    owner = TestClient(app)
+    account = _register(owner, "Race Owner")
+    created = _create_agent(owner, account, "race-agent")
+    agent_id = created["id"]
+    _create_policy(owner, account, agent_id, "payments", "charge", "REQUIRE_APPROVAL")
+    submitted = _submit(created["api_key"], agent_id, "payments", "charge")
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    approval_id = _approval_for(action_id).id
+    barrier = threading.Barrier(2)
+    outcomes: list[int] = []
+    lock = threading.Lock()
+
+    def attempt(decision: str) -> None:
+        barrier.wait(timeout=5)
+        assert SessionLocal is not None
+        db = SessionLocal()
+        try:
+            try:
+                decide_approval(
+                    db,
+                    approval_id,
+                    ApprovalDecision(status=decision, comment="race"),
+                    "Race Owner",
+                    uuid.UUID(account["user_id"]),
+                )
+                code = 200
+            except HTTPException as exc:
+                code = exc.status_code
+        finally:
+            db.close()
+        with lock:
+            outcomes.append(code)
+
+    threads = [
+        threading.Thread(target=attempt, args=("approved",)),
+        threading.Thread(target=attempt, args=("rejected",)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert sorted(outcomes) == [200, 409]
+    assert _audit_count(action_id, "approval_decided") == 1
+    stored = owner.get(f"/actions/{action_id}")
+    assert stored.json()["decision"] == "REQUIRE_APPROVAL"
+    assert stored.json()["status"] in {"approved", "rejected"}

@@ -5,6 +5,7 @@ Database and Gemini values are stored here only. Nothing in this file opens
 a database connection or calls Gemini.
 """
 
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,23 @@ class Settings(BaseSettings):
     supabase_key: str = ""
     gemini_api_key: str = ""
     cors_origins: str = "http://localhost:3000"
+    # Pepper for HMAC hashes of agent secrets and human session secrets. Empty means auth fails closed.
+    api_key_pepper: str = ""
+    session_ttl_hours: int = Field(default=12, ge=1)
+    environment: str = "development"
+    # lax or strict for same-site deployments. none is only valid when cookies are Secure.
+    cookie_samesite: str = "lax"
+
+    @model_validator(mode="after")
+    def samesite_none_requires_secure(self) -> "Settings":
+        choice = self.cookie_samesite.strip().lower()
+        if choice not in {"lax", "strict", "none"}:
+            raise ValueError("COOKIE_SAMESITE must be lax, strict, or none.")
+        object.__setattr__(self, "cookie_samesite", choice)
+        secure = self.environment.strip().lower() == "production"
+        if choice == "none" and not secure:
+            raise ValueError("COOKIE_SAMESITE=none requires ENVIRONMENT=production so cookies are Secure.")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

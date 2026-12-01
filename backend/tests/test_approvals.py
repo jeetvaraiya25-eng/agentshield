@@ -9,6 +9,8 @@ from pathlib import Path
 
 _DB_PATH = Path(tempfile.mkdtemp()) / "approvals.sqlite"
 os.environ["DATABASE_URL"] = f"sqlite+pysqlite:///{_DB_PATH}"
+os.environ["API_KEY_PEPPER"] = "test-pepper-not-a-secret"
+os.environ["ENVIRONMENT"] = "development"
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -22,6 +24,7 @@ from app.database import models  # noqa: F401
 from app.main import app
 from app.routes.approvals import decide_approval
 from app.schemas.approvals import ApprovalDecision
+from tests.auth_helpers import bearer, csrf_headers, register_user
 
 assert engine is not None and SessionLocal is not None
 Base.metadata.create_all(engine)
@@ -36,15 +39,28 @@ def _wait_for_the_other_writer(dbapi_connection, _connection_record) -> None:
 
 
 client = TestClient(app)
+_OPERATOR: dict[str, str] | None = None
+_KEYS: dict[str, str] = {}
+
+
+def _operator() -> dict[str, str]:
+    global _OPERATOR
+    if _OPERATOR is None:
+        _OPERATOR = register_user(client, "Ada Lovelace")
+    return _OPERATOR
 
 
 def _agent(name: str) -> str:
-    response = client.post("/agents", json={"name": name})
+    operator = _operator()
+    response = client.post("/agents", json={"name": name}, headers=csrf_headers(operator["csrf_token"]))
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    body = response.json()
+    _KEYS[body["id"]] = body["api_key"]
+    return body["id"]
 
 
 def _policy(agent_id: str, effect: str) -> None:
+    operator = _operator()
     response = client.post(
         "/policies",
         json={
@@ -54,6 +70,7 @@ def _policy(agent_id: str, effect: str) -> None:
             "action": "send",
             "effect": effect,
         },
+        headers=csrf_headers(operator["csrf_token"]),
     )
     assert response.status_code == 201, response.text
 
@@ -61,7 +78,7 @@ def _policy(agent_id: str, effect: str) -> None:
 def _request(agent_id: str, **extra):
     body = {"agent_id": agent_id, "tool": "email", "action": "send", "resource": "inbox"}
     body.update(extra)
-    return client.post("/actions", json=body)
+    return client.post("/actions", json=body, headers=bearer(_KEYS[agent_id]))
 
 
 def _pending(name: str) -> dict[str, str]:
@@ -78,11 +95,16 @@ def _pending(name: str) -> dict[str, str]:
     return {"approval_id": str(approval.id), "action_id": action_id}
 
 
-def _decide(approval_id: str, status: str = "approved", reviewer: str = "Ada Lovelace", comment: str = "Looks safe"):
+def _decide(approval_id: str, status: str = "approved", reviewer: str | None = "Ada Lovelace", comment: str = "Looks safe"):
+    operator = _operator()
     body = {"status": status, "comment": comment}
     if reviewer is not None:
         body["reviewer"] = reviewer
-    return client.post(f"/approvals/{approval_id}/decision", json=body)
+    return client.post(
+        f"/approvals/{approval_id}/decision",
+        json=body,
+        headers=csrf_headers(operator["csrf_token"]),
+    )
 
 
 def _approval_log_count(action_id: str) -> int:
@@ -193,7 +215,7 @@ def test_rejecting_stores_the_same_status_on_the_request():
     response = _decide(pending["approval_id"], "rejected", reviewer="Bob", comment="No")
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "rejected"
-    assert response.json()["reviewer"] == "Bob"
+    assert response.json()["reviewer"] == "Ada Lovelace"
     assert response.json()["decided_at"] is not None
 
     action = client.get(f"/actions/{pending['action_id']}").json()
@@ -202,20 +224,17 @@ def test_rejecting_stores_the_same_status_on_the_request():
     assert action["status"] != "executed"
 
 
-def test_missing_or_blank_reviewer_is_rejected():
+def test_body_reviewer_does_not_override_the_authenticated_user():
     pending = _pending("reviewer-agent")
-    missing = client.post(
+    missing_csrf = client.post(
         f"/approvals/{pending['approval_id']}/decision",
-        json={"status": "approved", "comment": "No name"},
+        json={"status": "approved", "comment": "No token"},
     )
-    blank = _decide(pending["approval_id"], reviewer="   ")
-    empty = _decide(pending["approval_id"], reviewer="")
-    assert missing.status_code == 422
-    assert blank.status_code == 422
-    assert empty.status_code == 422
-    saved = client.get(f"/approvals/{pending['approval_id']}").json()
-    assert saved["status"] == "pending"
-    assert saved["decided_at"] is None
+    assert missing_csrf.status_code == 403
+    assert client.get(f"/approvals/{pending['approval_id']}").json()["status"] == "pending"
+    response = _decide(pending["approval_id"], reviewer="Eve")
+    assert response.status_code == 200, response.text
+    assert response.json()["reviewer"] == "Ada Lovelace"
 
 
 def test_invalid_decision_status_is_rejected():
@@ -236,7 +255,7 @@ def test_a_second_decision_conflicts_and_does_not_add_another_audit_row():
     assert second.status_code == 409
     saved = client.get(f"/approvals/{pending['approval_id']}").json()
     assert saved["status"] == "approved"
-    assert saved["reviewer"] == "Ada"
+    assert saved["reviewer"] == "Ada Lovelace"
     assert saved["comment"] == "Once"
     assert saved["decided_at"] == decided_at
     assert _approval_log_count(pending["action_id"]) == 1
@@ -311,9 +330,9 @@ def test_competing_decisions_create_one_audit_entry():
         assert SessionLocal is not None
         db = SessionLocal()
         try:
-            payload = ApprovalDecision(status=decision, reviewer=reviewer, comment="race")
+            payload = ApprovalDecision(status=decision, comment="race")
             try:
-                decide_approval(db, uuid.UUID(pending["approval_id"]), payload)
+                decide_approval(db, uuid.UUID(pending["approval_id"]), payload, reviewer, uuid.uuid4())
                 code = 200
             except HTTPException as exc:
                 code = exc.status_code

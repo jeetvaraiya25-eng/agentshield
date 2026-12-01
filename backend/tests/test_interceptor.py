@@ -7,6 +7,8 @@ from pathlib import Path
 
 _DB_PATH = Path(tempfile.mkdtemp()) / "interceptor.sqlite"
 os.environ["DATABASE_URL"] = f"sqlite+pysqlite:///{_DB_PATH}"
+os.environ["API_KEY_PEPPER"] = "test-pepper-not-a-secret"
+os.environ["ENVIRONMENT"] = "development"
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -17,20 +19,34 @@ from app.database.connection import Base, SessionLocal, engine
 from app.database.models import ActionRequest, Approval, AuditLog
 from app.database import models  # noqa: F401
 from app.main import app
+from tests.auth_helpers import bearer, csrf_headers, register_user
 
 assert engine is not None
 Base.metadata.create_all(engine)
 
 client = TestClient(app)
+_OPERATOR: dict[str, str] | None = None
+_KEYS: dict[str, str] = {}
+
+
+def _operator() -> dict[str, str]:
+    global _OPERATOR
+    if _OPERATOR is None:
+        _OPERATOR = register_user(client, "Interceptor Operator")
+    return _OPERATOR
 
 
 def _agent(name: str) -> str:
-    response = client.post("/agents", json={"name": name})
+    operator = _operator()
+    response = client.post("/agents", json={"name": name}, headers=csrf_headers(operator["csrf_token"]))
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    body = response.json()
+    _KEYS[body["id"]] = body["api_key"]
+    return body["id"]
 
 
 def _policy(agent_id: str, effect: str, tool="email", action="send", enabled=True, priority=100) -> str:
+    operator = _operator()
     response = client.post(
         "/policies",
         json={
@@ -42,6 +58,7 @@ def _policy(agent_id: str, effect: str, tool="email", action="send", enabled=Tru
             "enabled": enabled,
             "priority": priority,
         },
+        headers=csrf_headers(operator["csrf_token"]),
     )
     assert response.status_code == 201, response.text
     return response.json()["id"]
@@ -50,7 +67,7 @@ def _policy(agent_id: str, effect: str, tool="email", action="send", enabled=Tru
 def _request(agent_id: str, tool="email", action="send", **extra):
     body = {"agent_id": agent_id, "tool": tool, "action": action}
     body.update(extra)
-    return client.post("/actions", json=body)
+    return client.post("/actions", json=body, headers=bearer(_KEYS[agent_id]))
 
 
 def _approvals_for(action_id: str) -> list[Approval]:

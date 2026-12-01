@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routes import actions, agents, approvals, policies
+from app.routes import actions, agents, approvals, auth, policies
 
 app = FastAPI(
     title="AgentShield API",
@@ -25,6 +25,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(agents.router)
 app.include_router(policies.router)
 app.include_router(actions.router)

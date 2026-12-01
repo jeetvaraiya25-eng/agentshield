@@ -24,7 +24,7 @@ _STATUS_FOR_DECISION = {
 
 def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest:
     """Evaluate one request and store the decision in a single transaction."""
-    agent = _agent_or_404(db, payload.agent_id)
+    agent = _agent_for_decision(db, payload.agent_id)
     policies = _policies_for_agent(db, agent.id)
     outcome = evaluate(str(agent.id), payload.tool, payload.action, policies)
 
@@ -48,6 +48,7 @@ def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest
                     action_request_id=action_request.id,
                     status="pending",
                     reviewer=None,
+                    reviewer_user_id=None,
                     comment=None,
                     decided_at=None,
                 )
@@ -60,13 +61,19 @@ def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest
     return action_request
 
 
-def _agent_or_404(db: Session, agent_id) -> Agent:
+def _agent_for_decision(db: Session, agent_id) -> Agent:
+    """Reload the agent in this transaction and refuse the write when it is not active."""
     try:
-        agent = db.get(Agent, agent_id)
+        agent = db.get(Agent, agent_id, populate_existing=True)
     except SQLAlchemyError:
+        db.rollback()
         raise _database_unavailable()
     if agent is None:
+        db.rollback()
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
+    if agent.status != "active":
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This agent is inactive.")
     return agent
 
 

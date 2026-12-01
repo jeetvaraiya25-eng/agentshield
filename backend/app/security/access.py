@@ -1,0 +1,82 @@
+"""Owner checks for human routes.
+
+A resource that belongs to someone else is reported as missing.
+"""
+
+from uuid import UUID
+
+from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.database.models import ActionRequest, Agent, Approval, Policy
+
+
+def database_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="The database could not complete the request.",
+    )
+
+
+def owned_agent(db: Session, agent_id: UUID, owner_id: UUID) -> Agent:
+    """Return the agent when this user owns it."""
+    try:
+        agent = db.get(Agent, agent_id)
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if agent is None or agent.owner_user_id != owner_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
+    return agent
+
+
+def owned_policy(db: Session, policy_id: UUID, owner_id: UUID) -> Policy:
+    """Return the policy when this user owns its agent."""
+    try:
+        policy = db.get(Policy, policy_id)
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if policy is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    try:
+        agent = db.get(Agent, policy.agent_id)
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if agent is None or agent.owner_user_id != owner_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    return policy
+
+
+def owned_action(db: Session, action_id: UUID, owner_id: UUID) -> ActionRequest:
+    """Return the action request when this user owns its agent."""
+    try:
+        action_request = db.get(ActionRequest, action_id)
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if action_request is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action request not found.")
+    try:
+        agent = db.get(Agent, action_request.agent_id)
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if agent is None or agent.owner_user_id != owner_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action request not found.")
+    return action_request
+
+
+def owned_approval(db: Session, approval_id: UUID, owner_id: UUID) -> Approval:
+    """Return the approval when this user owns the agent behind its action request."""
+    try:
+        approval = db.get(Approval, approval_id)
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if approval is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found.")
+    try:
+        action_request = db.get(ActionRequest, approval.action_request_id)
+        agent = db.get(Agent, action_request.agent_id) if action_request is not None else None
+    except SQLAlchemyError:
+        raise database_unavailable()
+    if agent is None or agent.owner_user_id != owner_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found.")
+    return approval

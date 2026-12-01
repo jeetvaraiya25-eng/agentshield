@@ -11,8 +11,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.database.models import Agent, Policy
+from app.database.models import Policy
 from app.schemas.policies import PolicyCreate, PolicyRead, PolicyUpdate
+from app.security.access import owned_agent, owned_policy
+from app.security.dependencies import HumanAuth, get_current_user, require_csrf
 
 router = APIRouter(prefix="/policies", tags=["Policies"])
 
@@ -28,30 +30,14 @@ def _database_unavailable() -> HTTPException:
     )
 
 
-def _agent_or_404(db: Session, agent_id: UUID) -> Agent:
-    try:
-        agent = db.get(Agent, agent_id)
-    except SQLAlchemyError:
-        raise _database_unavailable()
-    if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
-    return agent
-
-
-def _policy_or_404(db: Session, policy_id: UUID) -> Policy:
-    try:
-        policy = db.get(Policy, policy_id)
-    except SQLAlchemyError:
-        raise _database_unavailable()
-    if policy is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
-    return policy
-
-
 @router.post("", response_model=PolicyRead, status_code=status.HTTP_201_CREATED)
-def create_policy(payload: PolicyCreate, db: Session = Depends(get_db)) -> Policy:
-    """Save a policy for an existing agent."""
-    _agent_or_404(db, payload.agent_id)
+def create_policy(
+    payload: PolicyCreate,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(require_csrf),
+) -> Policy:
+    """Save a policy for an agent this user owns."""
+    owned_agent(db, payload.agent_id, auth.user.id)
     policy = Policy(
         agent_id=payload.agent_id,
         name=payload.name,
@@ -73,9 +59,13 @@ def create_policy(payload: PolicyCreate, db: Session = Depends(get_db)) -> Polic
 
 
 @router.get("/{agent_id}", response_model=list[PolicyRead])
-def list_policies(agent_id: UUID, db: Session = Depends(get_db)) -> list[Policy]:
+def list_policies(
+    agent_id: UUID,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(get_current_user),
+) -> list[Policy]:
     """Return that agent's policies. An existing agent with none gets an empty list."""
-    _agent_or_404(db, agent_id)
+    owned_agent(db, agent_id, auth.user.id)
     try:
         policies = db.scalars(
             select(Policy).where(Policy.agent_id == agent_id).order_by(Policy.priority, Policy.created_at)
@@ -86,9 +76,14 @@ def list_policies(agent_id: UUID, db: Session = Depends(get_db)) -> list[Policy]
 
 
 @router.patch("/{policy_id}", response_model=PolicyRead)
-def update_policy(policy_id: UUID, payload: PolicyUpdate, db: Session = Depends(get_db)) -> Policy:
+def update_policy(
+    policy_id: UUID,
+    payload: PolicyUpdate,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(require_csrf),
+) -> Policy:
     """Change only the fields included in the request."""
-    policy = _policy_or_404(db, policy_id)
+    policy = owned_policy(db, policy_id, auth.user.id)
     changes = payload.model_dump(exclude_unset=True)
     for field in _REQUIRED_UPDATES:
         if field in changes and changes[field] is None:
@@ -107,9 +102,13 @@ def update_policy(policy_id: UUID, payload: PolicyUpdate, db: Session = Depends(
 
 
 @router.delete("/{policy_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_policy(policy_id: UUID, db: Session = Depends(get_db)) -> Response:
+def delete_policy(
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(require_csrf),
+) -> Response:
     """Remove one policy. The agent is left in place."""
-    policy = _policy_or_404(db, policy_id)
+    policy = owned_policy(db, policy_id, auth.user.id)
     try:
         db.delete(policy)
         db.commit()
