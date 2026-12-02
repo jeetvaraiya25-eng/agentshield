@@ -24,9 +24,13 @@ The proxy allows GET, POST, PATCH, and DELETE, preserves repeated query paramete
 ## Dashboard behavior
 
 - Overview reads `/dashboard`, pending `/approvals`, agent names, and individual human action records. Approval records do not include `agent_id`; the page reads that field from the associated action and checks that the action id matches `action_request_id`. Approval status, policy decision, and execution status stay separate. Approve and Deny stay disabled when the action record is missing, malformed, mismatched, expired, or already decided. Check again reloads that record. An in-progress decision cannot be submitted a second time.
-- Agents reads `/agents` and per-agent `/policies`, and supports agent creation, pause/resume, and policy decisions.
-- Agent detail opens from Manage, shows recent action records, and lets the user update the matched policy effect.
-- Activity reads the sanitized `/audit-logs` endpoint and filters by decision.
+- Agents reads paged `/agents` results and a short policy preview. Manage opens the agent, its credentials, and its policies. Add agent, pause, and resume use the existing agent routes.
+- Credentials use `/agents/{id}/credentials`. A new key is shown once and cleared when the dialog closes. Creating a key does not revoke older keys. Revocation asks for confirmation.
+- Policies use `/policies`. Name and description are create-only because `PolicyUpdate` does not include them. Blank, `*`, and `any` are wildcards. Lower numeric priority wins.
+- Approvals, actions, and audit logs are separate pages. Approving an action does not execute it. Explanations use `POST /actions/{id}/explain` with an empty body and are requested only by the user.
+- Security evaluation reads a static snapshot of corrected report `71ac6d44-3e79-4bf4-b45b-7b5d08dff390`. Historical PostgreSQL performance failures stay separate.
+- SDK explains the repository install. The package is not published on PyPI.
+- Audit logs read the sanitized `/audit-logs` endpoint and can filter by decision, event type, and agent.
 - Settings switches between Light, Dark, and System appearance. Theme and notification display preferences are stored in the browser.
 - Sign-in and registration use the backend session-cookie endpoints. A read-only health request runs once before those mutations. Invalid credentials remain distinct from a service that is still waking. Human mutations send the CSRF token from the login response or the readable CSRF cookie. The HttpOnly session cookie is never copied into JavaScript storage. After a refresh, the current API cannot restore the person's name, so Settings shows "Your account" until the next sign-in. No `/auth/me` endpoint is added here.
 - The backend does not provide notification delivery settings or a configurable global default rule. Notification switches are browser-local; the no-match policy behavior is shown as read-only and follows the backend's BLOCK default.

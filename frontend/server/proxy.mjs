@@ -153,11 +153,16 @@ export async function proxyRequest(request, options) {
     let body;
     if (request.method === "POST" || request.method === "PATCH") {
       const contentType = headerValue(request, "content-type", 200).split(";")[0].trim().toLowerCase();
-      if (contentType !== "application/json") return jsonResponse(415, "This request format is not supported.");
       const bytes = new Uint8Array(await request.arrayBuffer());
-      if (bytes.byteLength > BODY_LIMIT) return jsonResponse(413, "The request is too large.");
-      headers.set("content-type", "application/json");
-      body = bytes;
+      if (bytes.byteLength === 0 && !contentType) {
+        body = undefined;
+      } else if (contentType !== "application/json") {
+        return jsonResponse(415, "This request format is not supported.");
+      } else {
+        if (bytes.byteLength > BODY_LIMIT) return jsonResponse(413, "The request is too large.");
+        headers.set("content-type", "application/json");
+        body = bytes;
+      }
     }
     const upstream = await fetchImpl(`${origin}${path}`, {
       method: request.method,

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 
 const iconPaths = {
   overview: (
@@ -277,6 +277,13 @@ export function ErrorState({ error, onRetry }) {
 }
 
 export function Modal({ title, description, onClose, children, wide = false }) {
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section

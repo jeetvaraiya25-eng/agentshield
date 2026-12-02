@@ -1,0 +1,144 @@
+import React, { useState } from "react";
+import { Button, EmptyState, ErrorState, formatDate, getErrorMessage, LoadingState, PageHeading, Panel } from "../components/Ui.jsx";
+import { api } from "../services/api.js";
+import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
+import { actionStateView, executionCopy, explanationSourceLabel, humanize, safeJson } from "../services/records.js";
+import { usePagedList } from "./paging.jsx";
+
+export function ActionsPage({ agentId, onSelectAgent, onOpenAction, revision = 0 }) {
+  const agents = usePagedList(`agents:${revision}`, (cursor) => api.listAgents({ limit: PAGE_SIZE, cursor: cursor || undefined }));
+  const actions = usePagedList(`${agentId}:${revision}`, (cursor) =>
+    agentId ? api.listActions(agentId, { limit: PAGE_SIZE, cursor: cursor || undefined }) : Promise.resolve({ items: [], page: { total: 0, nextCursor: null } }),
+  );
+  return (
+    <div className="page-content">
+      <PageHeading description="Actions are listed for one agent. A policy decision is not an execution result." title="Actions" />
+      <p className="settings-note">The human API has no single list of every action. This page uses GET /actions/agent/{"{agent_id}"}. A timed-out request is uncertain and is not shown as a failed execution.</p>
+      <label className="field">
+        <span>Agent</span>
+        <select onChange={(event) => onSelectAgent(event.target.value)} value={agentId}>
+          <option value="">Select an agent</option>
+          {agents.items.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+        </select>
+      </label>
+      {agents.page?.nextCursor && <Button onClick={agents.more} size="sm" type="button" variant="secondary">Load more agents</Button>}
+      {!agentId ? <Panel><EmptyState description="Choose an agent to load its action history." icon="activity" title="No agent selected" /></Panel>
+        : actions.loading ? <LoadingState label="Loading actions…" />
+          : actions.error && !actions.items.length ? <ErrorState error={actions.error} onRetry={actions.refresh} />
+            : (
+              <Panel title="Stored action requests">
+                {actions.items.length ? (
+                  <div className="table-scroll">
+                    <table className="activity-table">
+                      <thead><tr><th>When</th><th>Tool</th><th>Action</th><th>Policy</th><th>Lifecycle</th><th>Approval</th><th>Execution</th><th></th></tr></thead>
+                      <tbody>
+                        {actions.items.map((action) => {
+                          const state = actionStateView(action);
+                          return (
+                            <tr key={action.id}>
+                              <td>{formatDate(action.created_at)}</td>
+                              <td>{action.tool}</td>
+                              <td>{action.action}</td>
+                              <td>{humanize(state.decision)}</td>
+                              <td>{humanize(state.lifecycle)}</td>
+                              <td>{state.approval === "none" ? "None" : `${humanize(state.approval)}${state.approvalExpired ? " (expired)" : ""}`}</td>
+                              <td>{humanize(state.execution)}</td>
+                              <td><Button onClick={() => onOpenAction(action.id)} size="sm" type="button" variant="secondary">Details</Button></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    <div className="table-footer">
+                      <span>{pageSummary(actions.items.length, actions.page?.total)}</span>
+                      {actions.page?.nextCursor && <Button disabled={actions.loadingMore} onClick={actions.more} size="sm" type="button" variant="secondary">Load more</Button>}
+                    </div>
+                  </div>
+                ) : <EmptyState description="This agent has no stored action requests." icon="activity" title="No actions" />}
+              </Panel>
+            )}
+    </div>
+  );
+}
+
+export function ActionDetailPage({ actionId, onBack }) {
+  const [action, setAction] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [explanation, setExplanation] = useState(null);
+  const [explainError, setExplainError] = useState("");
+  const [explaining, setExplaining] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  React.useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    api.action(actionId).then(
+      (result) => {
+        if (!active) return;
+        setAction(result);
+        setLoading(false);
+      },
+      (requestError) => {
+        if (!active) return;
+        setError(requestError);
+        setLoading(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [actionId, reloadKey]);
+
+  async function explain() {
+    setExplaining(true);
+    setExplainError("");
+    try {
+      setExplanation(await api.explainAction(actionId));
+    } catch (requestError) {
+      setExplainError(getErrorMessage(requestError));
+    } finally {
+      setExplaining(false);
+    }
+  }
+
+  if (loading) return <LoadingState label="Loading action…" />;
+  if (error) return <ErrorState error={error} onRetry={() => setReloadKey((value) => value + 1)} />;
+  const state = actionStateView(action);
+  return (
+    <div className="page-content">
+      <button className="back-link" onClick={onBack} type="button">Back to actions</button>
+      <PageHeading description="These four fields come from the stored record. An allowed or approved request is not a successful execution." title={`${action.tool} / ${action.action}`} />
+      <div className="stats-grid overview-stats">
+        <StateCard label="Policy decision" value={humanize(state.decision)} />
+        <StateCard label="Lifecycle" value={humanize(state.lifecycle)} />
+        <StateCard label="Approval" value={state.approval === "none" ? "None" : humanize(state.approval)} />
+        <StateCard label="Execution" value={humanize(state.execution)} />
+      </div>
+      <Panel title="Stored detail">
+        <p>{executionCopy(state.execution)}</p>
+        {state.approvalExpired && <p>The approval window is effectively expired. The stored approval status was not rewritten.</p>}
+        <p>Created {formatDate(action.created_at)}. Executed {formatDate(action.executed_at)}.</p>
+        <p>Resource: {action.resource || "None stored."}</p>
+        <pre className="safe-block">{safeJson(action.arguments)}</pre>
+        <p>Execution result: {action.execution_result ? safeJson(action.execution_result) : "None stored."}</p>
+        <p className="settings-note">If a request times out, that timeout is not recorded here as a failure. Reload this record before deciding what happened. This page does not execute actions and does not retry them.</p>
+        <Button disabled={explaining} onClick={explain} type="button">{explaining ? "Requesting explanation…" : "Explain this decision"}</Button>
+        {explainError && <div className="inline-error page-error" role="alert">{explainError}</div>}
+        {explanation && (
+          <div>
+            <p>{explanation.explanation}</p>
+            <p>{explanation.review_guidance}</p>
+            <p>{explanationSourceLabel(explanation.explanation_source)}</p>
+            <p className="settings-note">An explanation describes the stored snapshot. It does not change the policy decision, authorize the action, or execute it.</p>
+          </div>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function StateCard({ label, value }) {
+  return <article className="stat-card"><div className="stat-copy"><div className="stat-label">{label}</div><div className="stat-value stat-value-text">{value}</div></div></article>;
+}

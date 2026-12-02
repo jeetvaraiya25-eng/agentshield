@@ -103,7 +103,45 @@ export async function sendRequest(path, options = {}, dependencies = {}) {
       waking: !mutating && (response.status === 502 || response.status === 503),
     });
   }
+  if (dependencies.capturePage) {
+    const items = Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : [];
+    return { items, page: readPageHeaders(response.headers, payload), data: payload };
+  }
   return payload;
+}
+
+function headerNumber(headers, name) {
+  const value = headers.get(name);
+  if (value === null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+export function readPageHeaders(headers, payload = null) {
+  const bodyTotal = payload && typeof payload === "object" && !Array.isArray(payload) && Number.isFinite(payload.total)
+    ? payload.total
+    : null;
+  return {
+    total: bodyTotal ?? headerNumber(headers, "x-total-count"),
+    limit: headerNumber(headers, "x-limit"),
+    offset: headerNumber(headers, "x-offset"),
+    nextCursor: headers.get("x-next-cursor") || null,
+  };
+}
+
+export function listQuery(filters = {}, page = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    const values = Array.isArray(value) ? value : [value];
+    for (const item of values) {
+      if (item !== undefined && item !== null && item !== "") params.append(key, String(item));
+    }
+  }
+  if (page.limit !== undefined && page.limit !== null) params.set("limit", String(page.limit));
+  if (page.cursor) params.set("cursor", page.cursor);
+  else if (page.offset) params.set("offset", String(page.offset));
+  const text = params.toString();
+  return text ? `?${text}` : "";
 }
 
 function withQuery(path, values) {
@@ -159,4 +197,29 @@ export const api = {
         ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined && value !== "")),
       }),
     ),
+  listAgents: (page = {}, dependencies = {}) => paged("/agents", {}, page, dependencies),
+  listCredentials: (agentId, page = {}, dependencies = {}) =>
+    paged(`/agents/${encodeURIComponent(agentId)}/credentials`, {}, page, dependencies),
+  createCredential: (agentId, dependencies = {}) =>
+    sendRequest(`/agents/${encodeURIComponent(agentId)}/credentials`, { method: "POST", csrf: true }, dependencies),
+  revokeCredential: (agentId, credentialId, dependencies = {}) =>
+    sendRequest(
+      `/agents/${encodeURIComponent(agentId)}/credentials/${encodeURIComponent(credentialId)}/revoke`,
+      { method: "POST", csrf: true },
+      dependencies,
+    ),
+  listPolicies: (agentId, page = {}, dependencies = {}) =>
+    paged(`/policies/${encodeURIComponent(agentId)}`, {}, page, dependencies),
+  listApprovals: (filters = {}, page = {}, dependencies = {}) =>
+    paged("/approvals", filters, page, dependencies),
+  listActions: (agentId, page = {}, dependencies = {}) =>
+    paged(`/actions/agent/${encodeURIComponent(agentId)}`, {}, page, dependencies),
+  explainAction: (actionId, dependencies = {}) =>
+    sendRequest(`/actions/${encodeURIComponent(actionId)}/explain`, { method: "POST", csrf: true }, dependencies),
+  listAudit: (filters = {}, page = {}, dependencies = {}) =>
+    paged("/audit-logs", filters, page, dependencies),
 };
+
+function paged(path, filters, page, dependencies) {
+  return sendRequest(`${path}${listQuery(filters, page)}`, {}, { ...dependencies, capturePage: true });
+}

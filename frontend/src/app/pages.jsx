@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CredentialPanel } from "./credentials.jsx";
+import { usePagedList } from "./paging.jsx";
+import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
 import { approvalPresentation, decisionSubmissionAllowed, validateApprovalList } from "../services/approvals.js";
 import { api } from "../services/api.js";
 import {
@@ -423,38 +426,32 @@ function effectLabel(effect) {
 }
 
 export function AgentsPage({ onManageAgent, onAgentCount, revision = 0 }) {
-  const remote = useRemoteData(async () => {
-    const [agentsResponse, dashboardResponse] = await Promise.all([api.agents(), api.dashboard()]);
-    const agents = requireArray(agentsResponse, "agents", ["id", "name", "status"]);
-    const dashboard = validateDashboard(dashboardResponse);
-    const policies = await Promise.all(
-      agents.map(async (agent) => [
-        agent.id,
-        requireArray(await api.policies(agent.id), "policies", ["id", "name", "effect"]),
-      ]),
-    );
-    return {
-      agents,
-      policiesByAgent: new Map(policies),
-      recentActivity: dashboard.recent_activity,
-    };
-  }, String(revision));
+  const agentsPage = usePagedList(String(revision), (cursor) => api.listAgents({ limit: PAGE_SIZE, cursor: cursor || undefined }));
+  const policyPreview = useRemoteData(async () => {
+    const pairs = await Promise.all(agentsPage.items.map(async (agent) => {
+      const page = await api.listPolicies(agent.id, { limit: 3 });
+      requireArray(page.items, "policies", ["id", "name", "effect"]);
+      return [agent.id, page];
+    }));
+    return new Map(pairs);
+  }, agentsPage.items.map((agent) => agent.id).join(","));
+  const activity = useRemoteData(async () => validateDashboard(await api.dashboard()).recent_activity, String(revision));
 
   const lastActivity = useMemo(() => {
     const map = new Map();
-    for (const event of remote.data?.recentActivity || []) {
+    for (const event of activity.data || []) {
       if (!map.has(event.agent_id)) map.set(event.agent_id, event.created_at);
     }
     return map;
-  }, [remote.data]);
+  }, [activity.data]);
 
   useEffect(() => {
-    if (Number.isInteger(remote.data?.agents.length)) onAgentCount?.(remote.data.agents.length);
-  }, [remote.data, onAgentCount]);
+    if (Number.isInteger(agentsPage.page?.total)) onAgentCount?.(agentsPage.page.total);
+  }, [agentsPage.page, onAgentCount]);
 
   const heading = (
     <PageHeading
-      description={`${remote.data?.agents.length ?? "—"} agents connected. You decide what each one can do.`}
+      description={`${Number.isFinite(agentsPage.page?.total) ? agentsPage.page.total : "—"} agents connected. You decide what each one can do.`}
       title="Agents"
     />
   );
@@ -462,12 +459,14 @@ export function AgentsPage({ onManageAgent, onAgentCount, revision = 0 }) {
   return (
     <div className="page-content">
       {heading}
-      <DataState error={remote.error} loading={remote.loading} onRetry={remote.refresh}>
+      <DataState error={agentsPage.error} loading={agentsPage.loading} onRetry={agentsPage.refresh}>
         {() => (
-          remote.data.agents.length ? (
+          agentsPage.items.length ? (
             <div className="agents-grid">
-              {remote.data.agents.map((agent) => {
-                const policies = remote.data.policiesByAgent.get(agent.id) || [];
+              {agentsPage.items.map((agent) => {
+                const preview = policyPreview.data?.get(agent.id);
+                const policies = preview?.items || [];
+                const policyTotal = preview?.page?.total;
                 return (
                   <article className="agent-card" key={agent.id}>
                     <button
@@ -491,7 +490,7 @@ export function AgentsPage({ onManageAgent, onAgentCount, revision = 0 }) {
                             <StatusPill value={effectLabel(policy.effect)} />
                           </div>
                         ))}
-                        {policies.length > 3 && <div className="agent-more-rules">+{policies.length - 3} more rules</div>}
+                        {Number.isFinite(policyTotal) && policyTotal > policies.length && <div className="agent-more-rules">+{policyTotal - policies.length} more rules</div>}
                       </div>
                     ) : (
                       <div className="agent-no-rules">No rules configured. Unmatched requests are blocked.</div>
@@ -507,6 +506,10 @@ export function AgentsPage({ onManageAgent, onAgentCount, revision = 0 }) {
                   </article>
                 );
               })}
+              <div className="table-footer">
+                <span>{pageSummary(agentsPage.items.length, agentsPage.page?.total)}</span>
+                {agentsPage.page?.nextCursor && <Button disabled={agentsPage.loadingMore} onClick={agentsPage.more} size="sm" type="button" variant="secondary">Load more</Button>}
+              </div>
             </div>
           ) : (
             <Panel>
@@ -558,10 +561,16 @@ export function AgentCreateModal({ onClose, onCreated }) {
     }
   }
 
+  function close() {
+    setCreatedKey("");
+    setCopied(false);
+    onClose();
+  }
+
   return (
     <Modal
       description={createdKey ? "Copy this credential now. It is only returned once." : "Connect an agent to your AgentShield workspace."}
-      onClose={onClose}
+      onClose={close}
       title={createdKey ? "Agent connected" : "Add agent"}
     >
       {createdKey ? (
@@ -570,7 +579,7 @@ export function AgentCreateModal({ onClose, onCreated }) {
           <label className="field"><span>Agent API key</span><input readOnly value={createdKey} /></label>
           <Button onClick={copyKey} variant="secondary"><Icon name="copy" size={15} />{copied ? "Copied" : "Copy key"}</Button>
           {error && <div className="inline-error" role="alert">{error}</div>}
-          <div className="form-actions"><Button onClick={onClose}>Done</Button></div>
+          <div className="form-actions"><Button onClick={close}>Done</Button></div>
         </div>
       ) : (
         <form className="form-stack" onSubmit={submit}>
@@ -584,7 +593,7 @@ export function AgentCreateModal({ onClose, onCreated }) {
           </label>
           {error && <div className="inline-error" role="alert">{error}</div>}
           <div className="form-actions">
-            <Button onClick={onClose} type="button" variant="secondary">Cancel</Button>
+            <Button onClick={close} type="button" variant="secondary">Cancel</Button>
             <Button disabled={busy} type="submit">{busy ? "Connecting…" : "Add agent"}</Button>
           </div>
         </form>
@@ -604,7 +613,7 @@ function AgentPolicyRule({ policy, onChange, busy }) {
     <div className="rule-row">
       <div className="rule-copy">
         <strong>{humanize(policy.action || policy.name)}</strong>
-        <small>{policy.description || `${humanize(policy.tool || "Any tool")} · ${humanize(policy.action || "any action")}`}</small>
+        <small>{policy.enabled ? "" : "Disabled. This rule does not match. "}{policy.description || `${humanize(policy.tool || "Any tool")} · ${humanize(policy.action || "any action")}`}</small>
       </div>
       <div aria-label={`Rule for ${policy.name}`} className="segmented rule-selector" role="group">
         {effectOptions.map((option) => (
@@ -688,17 +697,18 @@ function AgentPolicyCreateModal({ agentId, onClose, onCreated }) {
   );
 }
 
-export function AgentDetailPage({ agentId, onBack, onChanged, revision = 0 }) {
+export function AgentDetailPage({ agentId, onBack, onChanged, onOpenPolicies, revision = 0 }) {
   const remote = useRemoteData(async () => {
     if (!agentId) throw new Error("No agent was selected.");
     const [agent, policiesResponse, actionsResponse] = await Promise.all([
       api.agent(agentId),
-      api.policies(agentId),
+      api.listPolicies(agentId, { limit: PAGE_SIZE }),
       api.agentActions(agentId),
     ]);
     return {
       agent: requireRecord(agent, "agent", ["id", "name", "status"]),
-      policies: requireArray(policiesResponse, "policies", ["id", "name", "effect"]),
+      policies: requireArray(policiesResponse.items, "policies", ["id", "name", "effect"]),
+      policyPage: policiesResponse.page,
       actions: requireArray(actionsResponse, "agent actions", ["id", "created_at"]),
     };
   }, `${agentId}:${revision}`);
@@ -775,6 +785,7 @@ export function AgentDetailPage({ agentId, onBack, onChanged, revision = 0 }) {
               <Panel
                 className="rules-panel"
                 description="Choose a rule for each action. Changes save automatically."
+                actions={<Button onClick={() => setCreateRuleOpen(true)} size="sm" type="button"><Icon name="plus" size={14} /> Add policy</Button>}
                 title="What can this agent do?"
               >
                 {groupedRules.length ? (
@@ -791,7 +802,7 @@ export function AgentDetailPage({ agentId, onBack, onChanged, revision = 0 }) {
                       ))}
                     </div>
                   ))
-                ) : (
+                ) : remote.data.policies.length ? null : (
                   <EmptyState
                     action={
                       <Button onClick={() => setCreateRuleOpen(true)}>
@@ -802,6 +813,9 @@ export function AgentDetailPage({ agentId, onBack, onChanged, revision = 0 }) {
                     icon="policies"
                     title="No rules configured"
                   />
+                )}
+                {remote.data.policyPage?.nextCursor && (
+                  <button className="text-link" onClick={onOpenPolicies} type="button">More policies are on the Policies page.</button>
                 )}
               </Panel>
               <div className="detail-aside">
@@ -841,6 +855,7 @@ export function AgentDetailPage({ agentId, onBack, onChanged, revision = 0 }) {
                 </div>
               </div>
             </div>
+            <CredentialPanel agentId={agentId} />
           </>
         )}
       </DataState>
@@ -1058,7 +1073,7 @@ export function SettingsPage({ themeMode, onThemeChange, onLogout, user }) {
         {[
           ["permission", "Needs permission", "Tell me when an agent is waiting for my decision."],
           ["blocked", "Not allowed", "Tell me when an action is stopped."],
-          ["summary", "Daily summary", "Send one short email each morning."],
+          ["summary", "Daily summary", "A browser-local preference. AgentShield does not send email from this switch."],
         ].map(([key, title, description]) => (
           <div className="setting-row notification-row" key={key}>
             <div><strong>{title}</strong><small>{description}</small></div>
@@ -1076,7 +1091,7 @@ export function SettingsPage({ themeMode, onThemeChange, onLogout, user }) {
         <div className="setting-row">
           <div>
             <strong>{user?.name || "Your account"}</strong>
-            <small>{user?.email || "Manage the current sign-in session."}</small>
+            <small>{user?.email || "Your name is unavailable after refresh. The API has no profile endpoint."}</small>
           </div>
           <Button onClick={signOut} size="sm" variant="secondary">Sign out</Button>
         </div>

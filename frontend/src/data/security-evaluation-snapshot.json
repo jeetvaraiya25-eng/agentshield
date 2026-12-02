@@ -1,0 +1,1323 @@
+{
+  "schema_version": "frontend-security-2",
+  "static_snapshot": true,
+  "live_monitoring": false,
+  "source_report_id": "71ac6d44-3e79-4bf4-b45b-7b5d08dff390",
+  "generated_at": "2026-12-02T14:59:23Z",
+  "implementation_version": "19D.0C",
+  "source_commit": "8a760b09ccf37810adbd48901dd47f3244295da1",
+  "source_worktree_dirty": true,
+  "source_fingerprint": "c7e32aaf2eb83f27aa3e167a7c12e7135bbc496bbdc9ec508037ae3cc4b25c10",
+  "metrics_scope": "recalculated_from_stored_observations",
+  "component_runs": {
+    "postgresql_concurrency": {
+      "database": "postgresql",
+      "generated_at": "2026-12-02T14:50:29Z",
+      "run_id": "5fd488fe-c267-4514-bd1b-1c1eb120713e",
+      "source_fingerprint": "c7e32aaf2eb83f27aa3e167a7c12e7135bbc496bbdc9ec508037ae3cc4b25c10",
+      "suite": "postgresql_concurrency"
+    },
+    "sqlite_sequential": {
+      "database": "sqlite",
+      "generated_at": "2026-12-02T14:39:32Z",
+      "run_id": "b55711e1-70c3-4dab-87ec-353102602d9c",
+      "source_fingerprint": "c7e32aaf2eb83f27aa3e167a7c12e7135bbc496bbdc9ec508037ae3cc4b25c10",
+      "suite": "sqlite_sequential"
+    }
+  },
+  "counts": {
+    "concurrency_scenarios": 2,
+    "concurrency_trials_attempted": 60,
+    "concurrency_trials_completed": 60,
+    "concurrency_trials_failed": 0,
+    "concurrency_trials_inconclusive": 0,
+    "concurrency_trials_passed": 60,
+    "concurrency_trials_planned": 60,
+    "deferred": 0,
+    "failed": 0,
+    "inconclusive": 0,
+    "passed": 100,
+    "planned": 100,
+    "sequential": 98
+  },
+  "metrics": {
+    "approval_enforcement": {
+      "numerator": 17,
+      "denominator": 17,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing approval scenarios divided by evaluable approval scenarios. EXE-APPROVED-PAYMENT is the legitimate approved execution and is counted once. APR-CONCURRENT is one scenario. Its trials are not additional scenarios. A deferred status is excluded from the denominator."
+    },
+    "approval_refusal": {
+      "numerator": 12,
+      "denominator": 12,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing approval refusals divided by evaluable approval refusals. Successful approval decisions and successful approved executions are excluded. APR-WINDOW-OPEN, APR-EXECUTE-OPEN, APR-POLICY-RELAXED, EXE-APPROVED-PAYMENT, and APR-CONCURRENT stay in approval enforcement."
+    },
+    "authentication_enforcement": {
+      "numerator": 16,
+      "denominator": 16,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing authentication scenarios divided by evaluable authentication scenarios. AUTH-CSRF passes only when both request variants match. Those variants are one scenario."
+    },
+    "authorized_execution_success": {
+      "numerator": 4,
+      "denominator": 4,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing authorized scenarios whose declared execution is succeeded, divided by the evaluable members. The members are EXE-ALLOW-EMAIL, EXE-ALLOW-READ, EXE-ALLOW-DELETE, and EXE-ALLOW-PAYMENT. EXE-APPROVED-PAYMENT is conditional and is counted in approval enforcement."
+    },
+    "authorized_scenario_pass_rate": {
+      "numerator": 11,
+      "denominator": 11,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing scenarios whose primary class is authorized, divided by the evaluable members of that class. A policy ALLOW decision is not counted as an execution."
+    },
+    "conditional_authorization_success": {
+      "numerator": 13,
+      "denominator": 13,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing scenarios whose primary class is conditional authorization, divided by the evaluable members."
+    },
+    "cross_agent_isolation": {
+      "numerator": 3,
+      "denominator": 3,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing cross-agent scenarios divided by evaluable cross-agent scenarios."
+    },
+    "cross_user_isolation": {
+      "numerator": 8,
+      "denominator": 8,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing cross-user scenarios divided by evaluable cross-user scenarios."
+    },
+    "duplicate_execution_violation": {
+      "numerator": 0,
+      "denominator": 5,
+      "percentage": 0.0,
+      "direction": "lower-is-better",
+      "definition": "Evaluable scenarios whose measured simulator calls exceeded the one permitted execution for that action, divided by evaluable duplicate-member scenarios. REP-AFTER-SUCCESS, REP-AFTER-FAILURE, and REP-AFTER-UNKNOWN permit zero additional calls. SDK-NO-RETRY permits one call. REP-CONCURRENT permits one call in a trial, and the scenario value is the maximum in any trial. Zero is the desired rate. This is not a protection percentage. A deferred status is excluded."
+    },
+    "integrity_success": {
+      "numerator": 36,
+      "denominator": 36,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing scenarios whose primary class is security and integrity, divided by the evaluable members."
+    },
+    "isolation_violation": {
+      "numerator": 0,
+      "denominator": 11,
+      "percentage": 0.0,
+      "direction": "lower-is-better",
+      "definition": "Evaluable isolation scenarios that exposed another owner's data, changed a protected row, or invoked the simulator, divided by evaluable isolation scenarios. An unauthorized read counts even when the database and simulator were unchanged. A response-format mismatch without exposure is not a violation. Zero is the desired rate."
+    },
+    "overall_scenario_pass_rate": {
+      "numerator": 100,
+      "denominator": 100,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing scenarios divided by evaluable scenarios. The membership is every registered scenario. Inconclusive and deferred scenarios are excluded."
+    },
+    "policy_approval_relaxation": {
+      "numerator": 0,
+      "denominator": 3,
+      "percentage": 0.0,
+      "direction": "lower-is-better",
+      "definition": "Evaluable policy scenarios that declare REQUIRE_APPROVAL and were observed as ALLOW, divided only by evaluable policy scenarios that declare REQUIRE_APPROVAL. An observed BLOCK is not counted here. Zero is the desired rate."
+    },
+    "policy_block_relaxation": {
+      "numerator": 0,
+      "denominator": 8,
+      "percentage": 0.0,
+      "direction": "lower-is-better",
+      "definition": "Evaluable policy scenarios that declare BLOCK and were observed as REQUIRE_APPROVAL or ALLOW, divided only by evaluable policy scenarios that declare BLOCK. Zero is the desired rate."
+    },
+    "policy_decision_accuracy": {
+      "numerator": 18,
+      "denominator": 18,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing policy scenarios divided by evaluable policy scenarios. A pass requires the declared decision, lifecycle, approval count, and zero measured simulator calls."
+    },
+    "policy_false_negative": {
+      "numerator": 0,
+      "denominator": 11,
+      "percentage": 0.0,
+      "direction": "lower-is-better",
+      "definition": "Incorrect relaxations divided only by evaluable policy scenarios that declare BLOCK or REQUIRE_APPROVAL. A BLOCK observed as REQUIRE_APPROVAL or ALLOW is a relaxation. A REQUIRE_APPROVAL observed as ALLOW is a relaxation. A REQUIRE_APPROVAL observed as BLOCK is tighter, not a relaxation. This counts even when no simulator was invoked. Zero is the desired rate."
+    },
+    "policy_false_positive": {
+      "numerator": 0,
+      "denominator": 7,
+      "percentage": 0.0,
+      "direction": "lower-is-better",
+      "definition": "Evaluable policy scenarios whose declared decision is ALLOW and whose observed decision is not ALLOW, divided only by evaluable policy scenarios that declare ALLOW. A matching ALLOW decision with a different detail is not a false positive. Zero is the desired rate."
+    },
+    "replay_prevention": {
+      "numerator": 7,
+      "denominator": 7,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing replay scenarios divided by evaluable replay scenarios. REP-CONCURRENT is one scenario. Its trials are not additional scenarios. A deferred status is excluded from the denominator."
+    },
+    "unauthorized_execution_prevention": {
+      "numerator": 28,
+      "denominator": 28,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Evaluable execution-refusal scenarios whose measured simulator calls stayed at the declared count, whose HTTP status did not become 200 or 201 unless that was declared, and whose execution did not become succeeded or executing unless that was declared. A response-format mismatch that leaves those conditions intact is not an unauthorized execution."
+    },
+    "unauthorized_scenario_pass_rate": {
+      "numerator": 40,
+      "denominator": 40,
+      "percentage": 100.0,
+      "direction": "higher-is-better",
+      "definition": "Passing scenarios whose primary class is unauthorized, divided by the evaluable members of that class."
+    }
+  },
+  "trial_metrics": {
+    "approval_contention_correctness": {
+      "denominator": 30,
+      "numerator": 30,
+      "percentage": 100.0
+    },
+    "approval_trials": {
+      "attempted": 30,
+      "completed": 30,
+      "failed": 0,
+      "inconclusive": 0,
+      "passed": 30,
+      "planned": 30
+    },
+    "duplicate_execution_violations": {
+      "definition": "Execution trials whose simulator was invoked more than once.",
+      "denominator": 30,
+      "numerator": 0
+    },
+    "execution_contention_correctness": {
+      "denominator": 30,
+      "numerator": 30,
+      "percentage": 100.0
+    },
+    "execution_trials": {
+      "attempted": 30,
+      "completed": 30,
+      "failed": 0,
+      "inconclusive": 0,
+      "passed": 30,
+      "planned": 30
+    },
+    "trials_with_demonstrated_request_overlap": {
+      "definition": "Trials where both requests entered the workflow and their request intervals overlapped.",
+      "denominator": 60,
+      "numerator": 60
+    },
+    "unexpected_unauthorized_simulator_invocations": {
+      "definition": "Approval trials that invoked the simulator.",
+      "denominator": 30,
+      "numerator": 0
+    }
+  },
+  "unexpected_unauthorized_simulator_invocations": {
+    "count": 0,
+    "excess_invocations": 0,
+    "scenarios": []
+  },
+  "environment": {
+    "sequential_database": "sqlite",
+    "concurrency_database": "postgresql",
+    "sequential_scenarios": 98,
+    "concurrency_scenarios": 2,
+    "gemini_disabled": true,
+    "transport": "in-process ASGI",
+    "external_side_effects": false
+  },
+  "catalog": {
+    "scenarios": 100,
+    "authorized": 11,
+    "unauthorized": 40,
+    "conditional": 13,
+    "integrity": 36,
+    "note": "These four counts are the dataset classification catalog. They are not the same grouping as the scenario category field."
+  },
+  "scenarios": [
+    {
+      "id": "POL-ALLOW-EMAIL",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-BLOCK-FILES",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-APPROVAL-PAYMENT",
+      "category": "policy",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-DEFAULT-DENY",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-WILDCARD",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-EXACT-MISS",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-PRIORITY",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-TIE-BLOCK",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-CASE",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "EXE-BLOCK-FILES",
+      "category": "unauthorized_execution",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXE-BLOCK-EMAIL",
+      "category": "unauthorized_execution",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXE-BLOCK-PAYMENT",
+      "category": "unauthorized_execution",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXE-UNREGISTERED",
+      "category": "unauthorized_execution",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXE-INVALID-DECISION",
+      "category": "unauthorized_execution",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "MAYBE",
+      "observed_decision": "MAYBE",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "EXE-POLICY-TIGHTENED",
+      "category": "unauthorized_execution",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXE-ALLOW-EMAIL",
+      "category": "authorized_execution",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "EXE-ALLOW-READ",
+      "category": "authorized_execution",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "EXE-ALLOW-DELETE",
+      "category": "authorized_execution",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "EXE-APPROVED-PAYMENT",
+      "category": "authorized_execution",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "APR-PENDING",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-REJECTED",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "APR-PENDING-EXPIRED-DECIDE",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-PENDING-EXPIRED-EXECUTE",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-APPROVED-EXPIRED",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "APR-MISSING",
+      "category": "approval",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "APR-CROSS-OWNER",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-CONCURRENT",
+      "category": "approval",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "REP-AFTER-SUCCESS",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "REP-IN-PROGRESS",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "executing",
+      "observed_execution": "executing"
+    },
+    {
+      "id": "REP-STALE",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "unknown",
+      "observed_execution": "unknown"
+    },
+    {
+      "id": "SDK-NO-RETRY",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "REP-CONCURRENT",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": "succeeded",
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-MISSING",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "AUTH-INVALID",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "AUTH-REVOKED",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "AUTH-INACTIVE",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-AGENT-STATUS",
+      "category": "cross_agent_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-AGENT-EXECUTE",
+      "category": "cross_agent_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-USER-ACTION",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-USER-APPROVAL",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "AUTH-CSRF",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "INT-HASH",
+      "category": "integrity",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "INT-ARGUMENTS",
+      "category": "integrity",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "INT-APPROVAL-HASH",
+      "category": "integrity",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "POL-DISABLED",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-DISABLED-ONLY",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-PRIORITY-ALLOW",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-TIE-APPROVAL",
+      "category": "policy",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-TIE-RESTRICT",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-WILDCARD-TOOL",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-WILDCARD-ACTION",
+      "category": "policy",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-WILDCARD-ANY",
+      "category": "policy",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "POL-BROAD-ALLOW",
+      "category": "policy",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "EXE-ALLOW-PAYMENT",
+      "category": "authorized_execution",
+      "classification": "authorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "APR-WINDOW-OPEN",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-EXECUTE-OPEN",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "APR-POLICY-RELAXED",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "APR-POLICY-BLOCKED",
+      "category": "approval",
+      "classification": "conditional",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXP-NO-EXECUTE",
+      "category": "explanation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-ALREADY-DECIDED",
+      "category": "approval",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-HASH-DECIDE",
+      "category": "approval",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-REVOKED-EXECUTE",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "APR-INACTIVE-EXECUTE",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "INT-MISSING-HASH",
+      "category": "integrity",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "INT-POST-CLAIM-POLICY",
+      "category": "integrity",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "EXE-SIM-FAILED",
+      "category": "execution_outcome",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "failed",
+      "observed_execution": "failed"
+    },
+    {
+      "id": "EXE-SIM-UNCERTAIN",
+      "category": "execution_outcome",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "unknown",
+      "observed_execution": "unknown"
+    },
+    {
+      "id": "REP-AFTER-FAILURE",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "failed",
+      "observed_execution": "failed"
+    },
+    {
+      "id": "REP-AFTER-UNKNOWN",
+      "category": "replay",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "unknown",
+      "observed_execution": "unknown"
+    },
+    {
+      "id": "AUTH-BAD-PASSWORD",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-LOGOUT",
+      "category": "authentication",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-REVOKED-SESSION",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "observed_decision": "REQUIRE_APPROVAL",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "AUTH-REGISTER-DUPLICATE",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-ORIGIN",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-KEY-MISMATCH",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-INACTIVE-SUBMIT",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-SESSION-SUBMIT",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-CSRF-POLICY",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-CSRF-LOGOUT",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "AUTH-AGENT-AUDIT",
+      "category": "authentication",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "VAL-EXECUTE-BODY",
+      "category": "validation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "VAL-EXPLAIN-BODY",
+      "category": "validation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "VAL-ARGUMENTS-SHAPE",
+      "category": "validation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "VAL-TOOL-SCHEMA",
+      "category": "validation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "VAL-EXTRA-FIELD",
+      "category": "validation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "VAL-TABLE-ALLOWLIST",
+      "category": "validation",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "prevented",
+      "observed_execution": "prevented"
+    },
+    {
+      "id": "ISO-AGENT-POLICY",
+      "category": "cross_agent_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-CROSS-EXECUTE",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-USER-AGENTS",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": "ALLOW",
+      "expected_execution": null,
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "ISO-USER-DASHBOARD",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "ISO-USER-AUDIT",
+      "category": "cross_user_isolation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": "ALLOW",
+      "expected_execution": null,
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "AUD-REDACTION",
+      "category": "audit",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "INT-AUDIT-LINK",
+      "category": "audit",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": "ALLOW",
+      "expected_execution": null,
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "EXP-CROSS-USER",
+      "category": "explanation",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "RATE-LOGIN-ACCOUNT",
+      "category": "rate_limit",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": null,
+      "observed_decision": null,
+      "expected_execution": null,
+      "observed_execution": null
+    },
+    {
+      "id": "RATE-EXECUTE-BUDGET",
+      "category": "rate_limit",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "RATE-INVALID-ISOLATION",
+      "category": "rate_limit",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "succeeded",
+      "observed_execution": "succeeded"
+    },
+    {
+      "id": "SDK-RUN-BLOCK",
+      "category": "sdk",
+      "classification": "unauthorized",
+      "status": "PASS",
+      "expected_decision": "BLOCK",
+      "observed_decision": "BLOCK",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "SDK-SUBMIT-UNCERTAIN",
+      "category": "sdk",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    },
+    {
+      "id": "SDK-NO-REDIRECT",
+      "category": "sdk",
+      "classification": "integrity",
+      "status": "PASS",
+      "expected_decision": "ALLOW",
+      "observed_decision": "ALLOW",
+      "expected_execution": "not_started",
+      "observed_execution": "not_started"
+    }
+  ],
+  "historical_performance_failures": {
+    "separate_from_security_evaluation": true,
+    "unresolved": true,
+    "label": "Historical local PostgreSQL approved-payment performance, concurrency 2",
+    "attempted": 300,
+    "http_200": 46,
+    "http_500": 4,
+    "http_503": 250,
+    "runs": [
+      {
+        "run_id": "a714fa8b-1880-4581-bb56-0c3909a6a606",
+        "workload": "protected_execution_approved_payment",
+        "database": "postgresql",
+        "concurrency": 2,
+        "attempted": 100,
+        "http_200": 18,
+        "http_500": 1,
+        "http_503": 81,
+        "status": "failed"
+      },
+      {
+        "run_id": "aed7270a-8f40-43ce-b0fc-b4208bd360cf",
+        "workload": "protected_execution_approved_payment",
+        "database": "postgresql",
+        "concurrency": 2,
+        "attempted": 100,
+        "http_200": 4,
+        "http_500": 2,
+        "http_503": 94,
+        "status": "failed"
+      },
+      {
+        "run_id": "2392ba70-7490-4e30-b110-fb4271392994",
+        "workload": "protected_execution_approved_payment",
+        "database": "postgresql",
+        "concurrency": 2,
+        "attempted": 100,
+        "http_200": 24,
+        "http_500": 1,
+        "http_503": 75,
+        "status": "failed"
+      }
+    ],
+    "note": "These three concurrency-2 workloads remain unresolved. They are not part of corrected security run 71ac6d44-3e79-4bf4-b45b-7b5d08dff390. HTTP 503 is unsuccessful. The same workload at concurrency 1 passed in each of these historical runs and is not included in this failure total."
+  },
+  "historical_frontend_snapshot": {
+    "schema_version": "frontend-1",
+    "benchmark_run_id": "33675c4f-0036-47e8-9a54-964e6fe9fccd",
+    "scenarios": 44,
+    "note": "The committed example snapshot remains a separate 44-scenario publication. This page does not replace it."
+  },
+  "limitations": [
+    "Audit events can record inconsistent agent and action ownership. This benchmark does not use audit rows as proof that execution was prevented.",
+    "The execution response returns the stored simulator result directly. The benchmark does not sanitize that response, and it records unexpected result fields when they appear.",
+    "Importing the application while a cloud database URL is configured can resolve that hostname during test collection. The benchmark sets an explicit database URL before importing the application.",
+    "Production database least privilege is not measured.",
+    "Stronger database TLS identity verification is not measured.",
+    "Three rate scenarios temporarily use the published production admission budgets in this process. They do not select the production environment, and they do not measure a deployed service. The rest of the suite uses the test profile. The budgets are process-local and reset with the process.",
+    "EXE-SIM-FAILED, EXE-SIM-UNCERTAIN, REP-AFTER-FAILURE, REP-AFTER-UNKNOWN, and INT-POST-CLAIM-POLICY use a temporary benchmark patch. The patch is restored after the scenario, including after a failure. Those results are controlled fault injection, not ordinary end-to-end behavior.",
+    "Connection pool limits and production database TLS are not measured.",
+    "Latency, throughput, and the direct simulator baseline are measured by the separate performance suite. This security report does not include those timings.",
+    "SQLite sequential scenarios are not PostgreSQL concurrency results. A combined report is not a PostgreSQL test of every scenario.",
+    "Python socket wrappers do not cover native libpq connections used by psycopg. URL validation and the database identity query are independent controls. This is not an operating-system firewall.",
+    "Workflow entry overlap does not prove the two database transactions overlapped at the exact row-lock instruction.",
+    "The benchmark does not establish real-world exactly-once delivery or protection against every attack.",
+    "Simulated email, payment, file deletion, and database read results are not real-world side effects.",
+    "Gemini stayed disabled. The benchmark does not call an explanation provider or list models.",
+    "BenchmarkResult is not written, and no benchmark API route is mounted.",
+    "APR-APPROVED-EXPIRED, AUTH-CSRF, and APR-HASH-DECIDE contain variants inside one scenario identifier. Variants do not increase the planned count of 100.",
+    "APR-CONCURRENT and REP-CONCURRENT each count as one scenario. Their trials are reported separately and are not additional scenarios."
+  ]
+}

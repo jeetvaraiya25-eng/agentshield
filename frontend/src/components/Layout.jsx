@@ -1,10 +1,16 @@
 import React from "react";
+import { navPage } from "../services/navigation.js";
 import { Icon } from "./Ui.jsx";
 
 const navItems = [
   { id: "overview", label: "Overview", icon: "overview" },
   { id: "agents", label: "Agents", icon: "agents" },
-  { id: "activity", label: "Activity", icon: "activity" },
+  { id: "policies", label: "Policies", icon: "policies" },
+  { id: "approvals", label: "Approvals", icon: "approvals" },
+  { id: "actions", label: "Actions", icon: "activity" },
+  { id: "audit", label: "Audit logs", icon: "activity" },
+  { id: "evaluation", label: "Security evaluation", icon: "shield" },
+  { id: "developers", label: "SDK", icon: "code" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -19,7 +25,7 @@ export default function Layout({
   onToggleMenu,
   agentCount,
 }) {
-  const selectedPage = activePage === "agent-detail" ? "agents" : activePage;
+  const selectedPage = navPage(activePage);
 
   return (
     <div className="app-shell">

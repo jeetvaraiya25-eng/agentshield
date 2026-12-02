@@ -207,12 +207,63 @@ test("the handler export forwards nested routes and separate cookies to the fixe
     });
     assert.equal(typeRejected.status, 415);
     assert.equal(calls, 1);
+    const emptyBody = await proxyRequest(new Request("http://browser.example/api/actions/action-1/explain", { method: "POST" }), {
+      origin: "http://127.0.0.1:9",
+      fetchImpl: async (_url, init) => {
+        calls += 1;
+        assert.equal(init.body, undefined);
+        return new Response(JSON.stringify({ explanation_source: "deterministic_fallback" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    assert.equal(emptyBody.status, 200);
+    assert.equal(calls, 2);
   } finally {
     if (previousOrigin === undefined) delete process.env.AGENTSHIELD_API_ORIGIN;
     else process.env.AGENTSHIELD_API_ORIGIN = previousOrigin;
     globalThis.fetch = previousFetch;
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+test("empty mutation bodies stay empty and body limits follow the bytes received", async () => {
+  let calls = 0;
+  const seen = [];
+  const fetchImpl = async (_url, init) => {
+    calls += 1;
+    seen.push(init.body);
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const origin = "http://127.0.0.1:9";
+  const empty = await proxyRequest(new Request("http://browser.example/api/agents/agent-1/credentials", {
+    method: "POST",
+    headers: { "content-length": "4096" },
+  }), { origin, fetchImpl });
+  assert.equal(empty.status, 200);
+  assert.equal(seen[0], undefined);
+  const malformed = await proxyRequest(new Request("http://browser.example/api/policies", {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-length": "1" },
+    body: "{",
+  }), { origin, fetchImpl });
+  assert.equal(malformed.status, 200);
+  assert.equal(new TextDecoder().decode(seen[1]), "{");
+  const unsupported = await proxyRequest(new Request("http://browser.example/api/policies", {
+    method: "PATCH",
+    headers: { "content-type": "application/xml" },
+    body: "<policy/>",
+  }), { origin, fetchImpl });
+  assert.equal(unsupported.status, 415);
+  const oversized = new Uint8Array(64 * 1024 + 1);
+  const tooLarge = await proxyRequest(new Request("http://browser.example/api/policies", {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-length": "2" },
+    body: oversized,
+  }), { origin, fetchImpl });
+  assert.equal(tooLarge.status, 413);
+  assert.equal(calls, 2);
 });
 
 test("an upstream timeout is returned once and remains uncertain", async () => {

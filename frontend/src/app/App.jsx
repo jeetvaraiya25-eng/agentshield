@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from "react";
 import Layout from "../components/Layout.jsx";
 import { api, ApiError } from "../services/api.js";
+import { formatAppHash, parseAppHash } from "../services/navigation.js";
+import { ActionDetailPage, ActionsPage } from "./actions.jsx";
+import { ApprovalsPage } from "./approvals.jsx";
+import { AuditPage } from "./audit.jsx";
+import { DevelopersPage } from "./developers.jsx";
+import { EvaluationPage } from "./evaluation.jsx";
+import { PoliciesPage } from "./policies.jsx";
 import {
-  ActivityPage,
   AgentCreateModal,
   AgentDetailPage,
   AgentsPage,
@@ -137,8 +143,10 @@ export default function App() {
   );
   const [authState, setAuthState] = useState({ status: "checking", user: null, error: null });
   const [agentCount, setAgentCount] = useState(null);
-  const [activePage, setActivePage] = useState("overview");
-  const [selectedAgentId, setSelectedAgentId] = useState("");
+  const initialRoute = parseAppHash(window.location.hash);
+  const [activePage, setActivePage] = useState(initialRoute.page);
+  const [selectedAgentId, setSelectedAgentId] = useState(initialRoute.agentId);
+  const [selectedActionId, setSelectedActionId] = useState(initialRoute.actionId);
   const [addAgentOpen, setAddAgentOpen] = useState(false);
   const [dataRevision, setDataRevision] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -182,6 +190,38 @@ export default function App() {
     window.localStorage.setItem("agentshield-theme", themeMode);
   }, [themeMode]);
 
+  function openRoute(route, replace = false) {
+    const next = {
+      page: route.page,
+      agentId: route.agentId || "",
+      actionId: route.actionId || "",
+    };
+    setActivePage(next.page);
+    setSelectedAgentId(next.agentId);
+    setSelectedActionId(next.actionId);
+    const hash = formatAppHash(next);
+    if (window.location.hash !== hash) {
+      if (replace) window.history.replaceState(null, "", hash);
+      else window.history.pushState(null, "", hash);
+    }
+  }
+
+  useEffect(() => {
+    function sync() {
+      const route = parseAppHash(window.location.hash);
+      setActivePage(route.page);
+      setSelectedAgentId(route.agentId);
+      setSelectedActionId(route.actionId);
+    }
+    window.addEventListener("hashchange", sync);
+    window.addEventListener("popstate", sync);
+    if (!window.location.hash) openRoute({ page: "overview" }, true);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
+  }, []);
+
   function handleAuthenticated(user) {
     setAuthState({ status: "authenticated", user, error: null });
     setAgentCount(null);
@@ -190,7 +230,7 @@ export default function App() {
   async function handleLogout() {
     await api.logout();
     setAuthState({ status: "anonymous", user: null, error: null });
-    setActivePage("overview");
+    openRoute({ page: "overview" });
   }
 
   if (authState.status === "checking") {
@@ -204,7 +244,7 @@ export default function App() {
   }
 
   const headerActions =
-    activePage === "overview" || activePage === "agents" ? (
+    activePage === "overview" || activePage === "agents" || activePage === "agent-detail" ? (
       <Button onClick={() => setAddAgentOpen(true)} size="sm">
         <Icon name="plus" size={15} />
         Add agent
@@ -216,10 +256,7 @@ export default function App() {
     page = (
       <AgentsPage
         key={`agents-${dataRevision}`}
-        onManageAgent={(agentId) => {
-          setSelectedAgentId(agentId);
-          setActivePage("agent-detail");
-        }}
+        onManageAgent={(agentId) => openRoute({ page: "agent-detail", agentId })}
         onAgentCount={setAgentCount}
         revision={dataRevision}
       />
@@ -228,13 +265,39 @@ export default function App() {
     page = (
       <AgentDetailPage
         agentId={selectedAgentId}
-        onBack={() => setActivePage("agents")}
+        onBack={() => openRoute({ page: "agents" })}
         onChanged={() => setDataRevision((value) => value + 1)}
+        onOpenPolicies={() => openRoute({ page: "policies", agentId: selectedAgentId })}
         revision={dataRevision}
       />
     );
-  } else if (activePage === "activity") {
-    page = <ActivityPage key={`activity-${dataRevision}`} revision={dataRevision} />;
+  } else if (activePage === "policies") {
+    page = (
+      <PoliciesPage
+        agentId={selectedAgentId}
+        onSelectAgent={(agentId) => openRoute({ page: "policies", agentId })}
+        revision={dataRevision}
+      />
+    );
+  } else if (activePage === "approvals") {
+    page = <ApprovalsPage onOpenAction={(actionId) => openRoute({ page: "action-detail", actionId })} revision={dataRevision} />;
+  } else if (activePage === "actions") {
+    page = (
+      <ActionsPage
+        agentId={selectedAgentId}
+        onOpenAction={(actionId) => openRoute({ page: "action-detail", actionId })}
+        onSelectAgent={(agentId) => openRoute({ page: "actions", agentId })}
+        revision={dataRevision}
+      />
+    );
+  } else if (activePage === "action-detail") {
+    page = <ActionDetailPage actionId={selectedActionId} onBack={() => openRoute({ page: "actions", agentId: selectedAgentId })} />;
+  } else if (activePage === "audit") {
+    page = <AuditPage onOpenAction={(actionId) => openRoute({ page: "action-detail", actionId })} revision={dataRevision} />;
+  } else if (activePage === "evaluation") {
+    page = <EvaluationPage />;
+  } else if (activePage === "developers") {
+    page = <DevelopersPage />;
   } else if (activePage === "settings") {
     page = (
       <SettingsPage
@@ -249,7 +312,7 @@ export default function App() {
       <DashboardPage
         key={`overview-${dataRevision}`}
         onAgentCount={setAgentCount}
-        onViewActivity={() => setActivePage("activity")}
+        onViewActivity={() => openRoute({ page: "audit" })}
         revision={dataRevision}
       />
     );
@@ -262,7 +325,7 @@ export default function App() {
         agentCount={agentCount}
         headerActions={headerActions}
         mobileMenuOpen={mobileMenuOpen}
-        onNavigate={setActivePage}
+        onNavigate={(page) => openRoute({ page })}
         onToggleMenu={() => setMobileMenuOpen((open) => !open)}
         onToggleTheme={() => setThemeMode(theme === "light" ? "dark" : "light")}
         theme={theme}
