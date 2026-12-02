@@ -5,8 +5,32 @@ Database and Gemini values are stored here only. Nothing in this file opens
 a database connection or calls Gemini.
 """
 
-from pydantic import Field, model_validator
+from dataclasses import dataclass
+
+from pydantic import BeforeValidator, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing_extensions import Annotated
+
+
+def _gemini_opt_in(value: object) -> bool:
+    """Accept only an explicit true value. Everything else keeps Gemini off."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return False
+
+
+def _bounded_int(value: object, low: int, high: int) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text.isdigit():
+        return None
+    number = int(text)
+    if number < low or number > high:
+        return None
+    return number
 
 
 class Settings(BaseSettings):
@@ -17,6 +41,26 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_key: str = ""
     gemini_api_key: str = ""
+    # False unless the value is an explicit opt-in. Any other text stays off.
+    gemini_enabled: Annotated[bool, BeforeValidator(_gemini_opt_in)] = False
+    # Empty until an operator sets a model. The documented recommendation is
+    # gemini-3.5-flash-lite. An empty model never constructs a provider client.
+    gemini_model: str = ""
+    # Parsed only when an explanation is requested. Invalid text disables the
+    # provider and leaves the rest of the API running.
+    gemini_timeout_seconds: str = "8"
+    gemini_max_output_tokens: str = "256"
+    gemini_max_output_chars: str = "500"
+    # Per-process application limits. They are not Google quotas and are not
+    # shared across workers. Values outside the bounds disable generation only.
+    # Concurrent calls stay between 1 and 8 so one process cannot open an
+    # unbounded number of provider sockets. A person gets 1 to 60 attempts per
+    # minute. The process gets 1 to 300. Tracked users stay between 1 and 10000
+    # so the in-memory windows cannot grow without a bound.
+    gemini_max_concurrent_requests: str = "2"
+    gemini_user_requests_per_minute: str = "10"
+    gemini_global_requests_per_minute: str = "30"
+    gemini_rate_limit_max_users: str = "1000"
     cors_origins: str = "http://localhost:3000"
     # Pepper for HMAC hashes of agent secrets and human session secrets. Empty means auth fails closed.
     api_key_pepper: str = ""
@@ -51,6 +95,63 @@ class Settings(BaseSettings):
     def database_configured(self) -> bool:
         """True when DATABASE_URL has a non-empty value. It does not test the connection."""
         return bool(self.database_url.strip())
+
+    def gemini_runtime(self) -> tuple["GeminiRuntime | None", str]:
+        """Return a usable Gemini configuration, or a fixed reason it is unused.
+
+        This does not construct a client and does not read the key aloud.
+        """
+        if not self.gemini_enabled:
+            return None, "disabled"
+        key = self.gemini_api_key.strip()
+        model = self.gemini_model.strip()
+        if not key:
+            return None, "missing_api_key"
+        if not model:
+            return None, "missing_model"
+        timeout = _bounded_int(self.gemini_timeout_seconds, 1, 15)
+        tokens = _bounded_int(self.gemini_max_output_tokens, 16, 1024)
+        chars = _bounded_int(self.gemini_max_output_chars, 1, 500)
+        concurrent = _bounded_int(self.gemini_max_concurrent_requests, 1, 8)
+        user_rate = _bounded_int(self.gemini_user_requests_per_minute, 1, 60)
+        global_rate = _bounded_int(self.gemini_global_requests_per_minute, 1, 300)
+        tracked_users = _bounded_int(self.gemini_rate_limit_max_users, 1, 10000)
+        if None in {timeout, tokens, chars, concurrent, user_rate, global_rate, tracked_users}:
+            return None, "invalid_configuration"
+        return (
+            GeminiRuntime(
+                api_key=key,
+                model=model,
+                timeout_milliseconds=timeout * 1000,
+                max_output_tokens=tokens,
+                max_explanation_chars=chars,
+                max_guidance_chars=min(300, chars),
+                max_concurrent_requests=concurrent,
+                user_requests_per_minute=user_rate,
+                global_requests_per_minute=global_rate,
+                max_tracked_users=tracked_users,
+            ),
+            "ready",
+        )
+
+
+@dataclass(frozen=True)
+class GeminiRuntime:
+    """Values needed to call Gemini. The repr omits the API key."""
+
+    api_key: str
+    model: str
+    timeout_milliseconds: int
+    max_output_tokens: int
+    max_explanation_chars: int
+    max_guidance_chars: int
+    max_concurrent_requests: int = 2
+    user_requests_per_minute: int = 10
+    global_requests_per_minute: int = 30
+    max_tracked_users: int = 1000
+
+    def __repr__(self) -> str:
+        return "GeminiRuntime(configured)"
 
 
 settings = Settings()

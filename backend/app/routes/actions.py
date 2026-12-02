@@ -4,10 +4,11 @@ POST /actions stores the decision. It does not run a tool.
 POST /actions/{id}/execute is the only route that can call a registered simulator.
 """
 
+from contextlib import aclosing
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
@@ -23,14 +24,21 @@ from app.schemas.actions import (
     build_agent_action_status,
     sanitize_execution_result,
 )
+from app.schemas.explanations import ExplanationRead, explanation_read
 from app.security.approval_expiry import is_past_deadline, pending_deadline, pending_has_expired
 from app.security.access import owned_action, owned_agent
+from app.security.explanation_facts import build_explanation_facts
+from app.security.gemini_explainer import select_explanation
 from app.security.credentials import parse_agent_key
-from app.security.dependencies import HumanAuth, get_authenticated_agent, get_current_user
+from app.security.dependencies import HumanAuth, get_authenticated_agent, get_current_user, require_csrf
 from app.security.executor import execute_action
 from app.security.interceptor import intercept_action
 
 router = APIRouter(prefix="/actions", tags=["Actions"])
+
+# Route-local cap for an endpoint that takes no body. Content-Length is not
+# consulted. This does not replace a production server body or connection limit.
+_EXPLAIN_BODY_CAP = 1024
 
 
 def _database_unavailable() -> HTTPException:
@@ -75,6 +83,83 @@ async def execute_stored_action(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key.")
     key_id, secret = parsed
     return execute_action(db, action_id, agent.id, key_id, secret)
+
+
+@router.post("/{action_id}/explain", response_model=ExplanationRead)
+async def explain_action(
+    action_id: UUID,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    auth: HumanAuth = Depends(require_csrf),
+) -> ExplanationRead:
+    """Explain one owned action from a snapshot of its stored security state.
+
+    The read transaction is closed before any provider call. The response
+    describes that snapshot. It does not approve, execute, or update the row.
+    The provider limits are per process and are applied only after this read.
+    """
+    await _reject_unexpected_explanation_body(request)
+    response.headers["Cache-Control"] = "no-store"
+    owner_key = str(auth.user.id)
+    try:
+        action = owned_action(db, action_id, auth.user.id)
+        approval = db.scalar(select(Approval).where(Approval.action_request_id == action.id))
+        if approval is not None and approval.action_request_id != action.id:
+            approval = None
+        facts = build_explanation_facts(
+            decision=action.decision,
+            tool=action.tool,
+            action=action.action,
+            action_status=action.status,
+            execution_status=action.execution_status,
+            has_approval=approval is not None,
+            approval_status=None if approval is None else approval.status,
+            approval_created_at=None if approval is None else approval.created_at,
+            approval_expires_at=None if approval is None else approval.expires_at,
+            now=_now(),
+        )
+        snapshot_id = action.id
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    _release_read(db)
+    selected = select_explanation(facts, user_key=owner_key)
+    return explanation_read(snapshot_id, facts, selected)
+
+
+async def _reject_unexpected_explanation_body(request: Request) -> None:
+    """Reject body content without storing more than the small prefix.
+
+    A chunk that would pass the cap is not kept. The error does not quote the
+    body. A production deployment still needs the server's own size and
+    connection limits. This check is not a denial-of-service control.
+    """
+    kept = bytearray()
+    async with aclosing(request.stream()) as chunks:
+        async for chunk in chunks:
+            if not chunk:
+                continue
+            if len(chunk) > _EXPLAIN_BODY_CAP - len(kept):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Explanation does not accept a request body.",
+                )
+            kept.extend(chunk)
+    if bytes(kept).strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Explanation does not accept a request body.",
+        )
+
+
+def _release_read(db: Session) -> None:
+    """End the read transaction and return its connection. Nothing is committed."""
+    try:
+        if db.in_transaction():
+            db.rollback()
+    finally:
+        db.close()
 
 
 @router.get("/{action_id}/status", response_model=AgentActionStatus)

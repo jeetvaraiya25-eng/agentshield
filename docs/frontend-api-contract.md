@@ -23,7 +23,7 @@ Registration and login set two cookies:
 - `agentshield_session` is HttpOnly. The browser sends it back. JavaScript cannot read it.
 - `agentshield_csrf` is readable. The response body also returns `csrf_token`. Send that value on later human changes as the `X-CSRF-Token` header.
 
-Human mutations require a valid session and a matching CSRF token. Those routes are agent create and update, credential rotation and revocation, policy create, update, and delete, approval decisions, and logout.
+Human mutations require a valid session and a matching CSRF token. Those routes are agent create and update, credential rotation and revocation, policy create, update, and delete, approval decisions, action explanations, and logout.
 
 Human reads do not require the CSRF header. Those routes are agent and policy lists, approval reads, action reads, audit reads, and the dashboard.
 
@@ -165,6 +165,93 @@ When no approval exists, the four approval fields are null. A missing action and
 `execution_result` is rebuilt from an allowlist. A missing result is null. The recognized success pairs are `email/send` to `sent`, `files/delete` to `deleted`, `payments/charge` to `charged`, and `database/read` to `read`. `row_count` appears only on a successful `database/read` when it is an integer of zero or more. Booleans, negative numbers, decimals, numeric strings, and objects are not accepted as `row_count`. `failed` and `unknown` are returned only when the stored execution status matches that outcome. Anything else becomes `{"outcome": "unrecognized"}`.
 
 `execution_status` is separate from `decision` and from `status`. Its values are `not_started`, `executing`, `succeeded`, `failed`, `prevented`, and `unknown`. Only `succeeded` means the simulated tool finished successfully.
+
+## Action explanations
+
+`POST /actions/{action_id}/explain` uses the human session cookie and the `X-CSRF-Token` header. It takes no request body. An agent API key does not authenticate this route.
+
+The route reads one owned action and its approval, builds a sanitized snapshot, closes that read, and then may ask Gemini for one statement code. The response describes the snapshot. It does not approve, reject, execute, or update the action, the approval, or the audit log. Ask for an explanation only when a person presses Explain on that action. Do not request one for every dashboard row, and do not retry it automatically.
+
+Success is **200** with `Cache-Control: no-store`. The JSON object has exactly these nine fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_request_id` | string, UUID | The action that was read |
+| `decision` | string | Stored policy decision, or `unrecognized` |
+| `action_status` | string | Stored lifecycle, or `unrecognized` |
+| `approval_status` | string or null | `pending`, `approved`, `rejected`, or null when no approval exists |
+| `approval_effectively_expired` | boolean or null | Server calculation for that snapshot. Null when expiry does not apply |
+| `execution_status` | string | Stored execution state, or `unrecognized` |
+| `explanation` | string | Server-controlled prose. Preserve its line breaks |
+| `review_guidance` | string | Always the server's local guidance for the same snapshot |
+| `explanation_source` | string | `gemini` or `deterministic_fallback` |
+
+`explanation_source` is not a policy decision. `gemini` means Gemini selected the one statement code that matched the snapshot, and the server displayed its fixed sentence under the local summary. `deterministic_fallback` means the server used only the local summary. Fallback is a normal **200**. It does not mean the action is blocked, and it does not mean the request should be retried. Do not enable or disable Approve or Execute from either field. Read `GET /actions/{action_id}` again when the screen needs the current approval or execution state.
+
+`explanation` and `review_guidance` are plain text. Render them as text, not as HTML.
+
+A pending payment that Gemini classified as `approval_pending_open`:
+
+```json
+{
+  "action_request_id": "91b0e2aa-4c55-4a1d-8e20-77a1c0d9b314",
+  "decision": "REQUIRE_APPROVAL",
+  "action_status": "pending_approval",
+  "approval_status": "pending",
+  "approval_effectively_expired": false,
+  "execution_status": "not_started",
+  "explanation": "The stored policy decision is REQUIRE_APPROVAL. The human approval is still pending and its decision window is open. This is not an approval and not an execution.\n\nSupplementary note: the human approval is still pending. Pending is not authorization to execute.",
+  "review_guidance": "A person can decide the request through the existing approval workflow. This text does not approve, reject, or execute the action.",
+  "explanation_source": "gemini"
+}
+```
+
+The same snapshot when Gemini is disabled, limited, or does not return that code:
+
+```json
+{
+  "action_request_id": "91b0e2aa-4c55-4a1d-8e20-77a1c0d9b314",
+  "decision": "REQUIRE_APPROVAL",
+  "action_status": "pending_approval",
+  "approval_status": "pending",
+  "approval_effectively_expired": false,
+  "execution_status": "not_started",
+  "explanation": "The stored policy decision is REQUIRE_APPROVAL. The human approval is still pending and its decision window is open. This is not an approval and not an execution.",
+  "review_guidance": "A person can decide the request through the existing approval workflow. This text does not approve, reject, or execute the action.",
+  "explanation_source": "deterministic_fallback"
+}
+```
+
+An `ALLOW` action with no approval record. There is no Gemini sentence in this example:
+
+```json
+{
+  "action_request_id": "4c0b1e77-2a18-4d55-9f30-6ab8c1d24e90",
+  "decision": "ALLOW",
+  "action_status": "allowed",
+  "approval_status": null,
+  "approval_effectively_expired": null,
+  "execution_status": "not_started",
+  "explanation": "The stored policy decision is ALLOW, and execution has not started. ALLOW records permission only. It is not a completed tool call and it is not a human approval.",
+  "review_guidance": "This text does not approve, reject, or execute the action.",
+  "explanation_source": "deterministic_fallback"
+}
+```
+
+| Result | HTTP | `detail` |
+|---|---|---|
+| Success, including fallback | 200 | The nine fields above |
+| No session, or only an agent API key | 401 | `Authentication is required.` |
+| Invalid, expired, or revoked session | 401 | `Invalid session.` |
+| Missing or wrong CSRF token | 403 | `CSRF token is missing or invalid.` |
+| Missing action, or another user's action | 404 | `Action request not found.` |
+| Any request body | 422 | `Explanation does not accept a request body.` |
+| Database error during the read | 503 | `The database could not complete the request.` |
+| Authentication storage is not configured | 503 | `Authentication is not configured.` |
+
+Show a loading state and ignore further Explain clicks until the response returns. Label `gemini` as AI-assisted. Label `deterministic_fallback` as a standard explanation. Keep an explanation error separate from the approval and execution controls. The browser never receives a Gemini API key.
+
+The provider settings, the seven fields sent to Gemini, and the validation limits are in [gemini-integration.md](gemini-integration.md).
 
 ## Approvals
 

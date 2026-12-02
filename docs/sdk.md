@@ -108,6 +108,8 @@ pytest
 
 The FastAPI integration test needs the backend packages and `PYTHONPATH` pointing at `backend/`. It is skipped when FastAPI is not installed. The local PostgreSQL SDK test is a separate command and runs only when `TEST_DATABASE_URL` names the local `agentshield_test` database on `127.0.0.1:5433`.
 
+The SDK does not call `POST /actions/{action_id}/explain` and does not hold a Gemini credential. Explanations are a human session route. See [gemini-integration.md](gemini-integration.md).
+
 ## Boundary
 
 A policy decision is not a human approval. An approval is not proof the tool ran. A status observation is not an `Execution`. The SDK approval wait is not the backend approval lifetime. One accepted execute for an action id is at most one simulator call inside AgentShield. It is not exactly-once delivery to an outside system.

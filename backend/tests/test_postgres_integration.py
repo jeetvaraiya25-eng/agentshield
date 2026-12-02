@@ -834,3 +834,70 @@ def test_agent_status_is_owner_key_scoped_and_read_only():
     assert own.status_code == 403
     assert absent.status_code == foreign_status.status_code == 404
     assert absent.json() == foreign_status.json()
+
+
+def test_explanation_is_owner_scoped_and_releases_the_database_before_the_provider(monkeypatch):
+    import json
+
+    from app.config import settings
+    from app.security import gemini_explainer
+
+    owner = TestClient(app)
+    intruder = TestClient(app)
+    owner_account = _register(owner, "Explain Owner")
+    intruder_account = _register(intruder, "Explain Intruder")
+    created = _create_agent(owner, owner_account, "explain-pg")
+    other = _create_agent(intruder, intruder_account, "explain-other")
+    _create_policy(owner, owner_account, created["id"], "email", "send", "ALLOW")
+    _create_policy(intruder, intruder_account, other["id"], "email", "send", "ALLOW")
+    submitted = _submit(created["api_key"], created["id"], "email", "send")
+    foreign = _submit(other["api_key"], other["id"], "email", "send")
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    hidden = intruder.post(
+        f"/actions/{action_id}/explain",
+        headers=csrf_headers(intruder_account["csrf_token"]),
+    )
+    assert hidden.status_code == 404
+    assert hidden.json()["detail"] == "Action request not found."
+    before = _audit_count(action_id, "action_decided")
+    monkeypatch.setattr(settings, "gemini_enabled", True)
+    monkeypatch.setattr(settings, "gemini_api_key", "synthetic-gemini-key")
+    monkeypatch.setattr(settings, "gemini_model", "gemini-3.5-flash-lite")
+    monkeypatch.setattr(settings, "gemini_timeout_seconds", "8")
+    monkeypatch.setattr(settings, "gemini_max_output_tokens", "256")
+    monkeypatch.setattr(settings, "gemini_max_output_chars", "500")
+    seen = {}
+
+    def exchange(request, _timeout, _transport=None):
+        seen["checked_out"] = engine.pool.checkedout()
+        seen["body"] = request.data.decode()
+        try:
+            return 200, json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "content": {"parts": [{"text": '{"statement":"allow_not_started"}'}]},
+                            "finishReason": "STOP",
+                        }
+                    ]
+                }
+            ).encode()
+        finally:
+            seen["closed"] = True
+
+    monkeypatch.setattr(gemini_explainer, "_exchange", exchange)
+    viewed = owner.post(f"/actions/{action_id}/explain", headers=csrf_headers(owner_account["csrf_token"]))
+    assert viewed.status_code == 200, viewed.text
+    assert viewed.json()["explanation_source"] == "gemini"
+    assert "Supplementary note: ALLOW is only stored permission" in viewed.json()["explanation"]
+    assert viewed.json()["decision"] == "ALLOW"
+    assert "ignore" not in viewed.json()["review_guidance"]
+    assert seen["checked_out"] == 0
+    assert seen["closed"] is True
+    assert foreign.json()["id"] not in seen["body"]
+    assert _audit_count(action_id, "action_decided") == before
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+    assert row is not None and row.decision == "ALLOW" and row.execution_status == "not_started"
