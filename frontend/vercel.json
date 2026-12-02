@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 120
+    }
+  },
+  "rewrites": [
+    { "source": "/api", "destination": "/api/index" },
+    { "source": "/api/", "destination": "/api/index" },
+    {
+      "source": "/api/:route((?!index(?:/|$)).*)",
+      "destination": "/api/index?__agentshield_route=:route"
+    },
+    { "source": "/((?!api(?:/|$)|assets/).*)", "destination": "/index.html" }
+  ]
+}

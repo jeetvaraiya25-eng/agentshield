@@ -1,75 +1,118 @@
-const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-const baseUrl = configuredBaseUrl.replace(/\/+$/, "");
+import { BROWSER_TIMEOUT_MS } from "../../server/timeouts.mjs";
+import { isUncertainStatus, messageFromPayload } from "./errors.js";
+
+const baseUrl = "/api";
 let csrfTokenInMemory = "";
 
 export class ApiError extends Error {
-  constructor(message, status = 0, retryAfter = null) {
+  constructor(message, status = 0, options = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
-    this.retryAfter = retryAfter;
+    this.retryAfter = options.retryAfter ?? null;
+    this.uncertain = options.uncertain === true;
+    this.waking = options.waking === true;
   }
 }
 
-function readCsrfCookie() {
-  const entry = document.cookie
+export function readCsrfCookie(cookie = globalThis.document?.cookie || "") {
+  const entry = cookie
     .split(";")
     .map((part) => part.trim())
     .find((part) => part.startsWith("agentshield_csrf="));
-
   if (!entry) return "";
   return decodeURIComponent(entry.slice("agentshield_csrf=".length));
 }
 
-async function request(path, options = {}) {
-  const { method = "GET", body, csrf = false } = options;
-  const headers = new Headers();
+export function rememberCsrf(token) {
+  csrfTokenInMemory = typeof token === "string" ? token : "";
+}
 
-  if (body !== undefined) headers.set("Content-Type", "application/json");
-  if (csrf) {
-    const token = csrfTokenInMemory || readCsrfCookie();
+export function currentCsrf() {
+  return csrfTokenInMemory || readCsrfCookie();
+}
+
+export function clearCsrf() {
+  csrfTokenInMemory = "";
+}
+
+export async function sendRequest(path, options = {}, dependencies = {}) {
+  const method = options.method || "GET";
+  const mutating = method === "POST" || method === "PATCH" || method === "DELETE";
+  if (mutating && dependencies.skipWarmup !== true) {
+    try {
+      await sendRequest("/health", { method: "GET" }, { ...dependencies, skipWarmup: true });
+    } catch {
+      throw new ApiError(
+        "The service may be waking up. Nothing was submitted. Wait a moment and try again.",
+        503,
+        { waking: true, uncertain: false },
+      );
+    }
+  }
+  const fetchImpl = dependencies.fetchImpl || fetch;
+  const headers = new Headers();
+  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  if (options.csrf) {
+    const token = dependencies.csrfToken || currentCsrf();
     if (!token) throw new ApiError("Your security token is missing. Sign in again.", 403);
     headers.set("X-CSRF-Token", token);
   }
-
   let response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await fetchImpl(`${dependencies.baseUrl || baseUrl}${path}`, {
       method,
       headers,
       credentials: "include",
-      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(dependencies.timeoutMs || BROWSER_TIMEOUT_MS),
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
-  } catch {
-    throw new ApiError(`Could not reach the AgentShield API at ${baseUrl}.`);
+  } catch (error) {
+    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+    throw new ApiError(
+      mutating
+        ? timedOut
+          ? "The service did not respond in time. The outcome is uncertain."
+          : "The service could not be reached. The outcome is uncertain."
+        : "The service may be waking up. Wait a moment and try again.",
+      0,
+      { uncertain: mutating, waking: !mutating },
+    );
   }
-
   if (response.status === 204) return null;
-
+  if (response.status >= 300 && response.status < 400) {
+    throw new ApiError("The API redirect was not followed. The outcome is uncertain.", response.status, { uncertain: true });
+  }
   const contentType = response.headers.get("content-type") || "";
   let payload = null;
   if (contentType.includes("application/json")) {
     try {
       payload = await response.json();
     } catch {
-      throw new ApiError("The API returned an unreadable response.", response.status);
+      throw new ApiError("The API returned an unreadable response.", response.status, {
+        uncertain: isUncertainStatus(response.status),
+      });
     }
   }
-
   if (!response.ok) {
-    const message =
-      typeof payload?.detail === "string"
-        ? payload.detail
-        : `The API request failed with status ${response.status}.`;
-    throw new ApiError(message, response.status, response.headers.get("Retry-After"));
+    throw new ApiError(messageFromPayload(payload, response.status), response.status, {
+      retryAfter: response.headers.get("Retry-After"),
+      uncertain: mutating && isUncertainStatus(response.status),
+      waking: !mutating && (response.status === 502 || response.status === 503),
+    });
   }
-
   return payload;
 }
 
 function withQuery(path, values) {
   const query = new URLSearchParams(values);
   return `${path}?${query.toString()}`;
+}
+
+async function request(path, options) {
+  return sendRequest(path, options);
 }
 
 export const api = {
@@ -79,56 +122,41 @@ export const api = {
   dashboard: () => request("/dashboard"),
   login: async (credentials) => {
     const session = await request("/auth/login", { method: "POST", body: credentials });
-    csrfTokenInMemory = session.csrf_token || "";
+    rememberCsrf(session?.csrf_token || "");
     return session;
   },
   register: async (details) => {
     const session = await request("/auth/register", { method: "POST", body: details });
-    csrfTokenInMemory = session.csrf_token || "";
+    rememberCsrf(session?.csrf_token || "");
     return session;
   },
   logout: async () => {
     await request("/auth/logout", { method: "POST", csrf: true });
-    csrfTokenInMemory = "";
+    clearCsrf();
   },
   agents: () => request("/agents"),
   agent: (agentId) => request(`/agents/${encodeURIComponent(agentId)}`),
   createAgent: (details) => request("/agents", { method: "POST", body: details, csrf: true }),
   updateAgent: (agentId, details) =>
-    request(`/agents/${encodeURIComponent(agentId)}`, {
-      method: "PATCH",
-      body: details,
-      csrf: true,
-    }),
+    request(`/agents/${encodeURIComponent(agentId)}`, { method: "PATCH", body: details, csrf: true }),
   policies: (agentId) => request(`/policies/${encodeURIComponent(agentId)}`),
   createPolicy: (details) => request("/policies", { method: "POST", body: details, csrf: true }),
   updatePolicy: (policyId, details) =>
-    request(`/policies/${encodeURIComponent(policyId)}`, {
-      method: "PATCH",
-      body: details,
-      csrf: true,
-    }),
+    request(`/policies/${encodeURIComponent(policyId)}`, { method: "PATCH", body: details, csrf: true }),
   deletePolicy: (policyId) =>
     request(`/policies/${encodeURIComponent(policyId)}`, { method: "DELETE", csrf: true }),
   approvals: (status = "pending", limit = 50) =>
     request(withQuery("/approvals", { status, limit: String(limit), offset: "0" })),
   action: (actionId) => request(`/actions/${encodeURIComponent(actionId)}`),
-  agentActions: (agentId) =>
-    request(`/actions/agent/${encodeURIComponent(agentId)}?limit=10&offset=0`),
+  agentActions: (agentId) => request(`/actions/agent/${encodeURIComponent(agentId)}?limit=10&offset=0`),
   decideApproval: (approvalId, details) =>
-    request(`/approvals/${encodeURIComponent(approvalId)}/decision`, {
-      method: "POST",
-      body: details,
-      csrf: true,
-    }),
+    request(`/approvals/${encodeURIComponent(approvalId)}/decision`, { method: "POST", body: details, csrf: true }),
   auditLogs: (limit = 50, offset = 0, filters = {}) =>
     request(
       withQuery("/audit-logs", {
         limit: String(limit),
         offset: String(offset),
-        ...Object.fromEntries(
-          Object.entries(filters).filter(([, value]) => value !== undefined && value !== ""),
-        ),
+        ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== undefined && value !== "")),
       }),
     ),
 };

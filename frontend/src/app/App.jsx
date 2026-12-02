@@ -29,13 +29,25 @@ function LoginPage({ onAuthenticated }) {
     setBusy(true);
     setError("");
     try {
+      if (mode === "register" && password.length < 8) {
+        setError("Password must be at least 8 characters.");
+        return;
+      }
       const session =
         mode === "login"
           ? await api.login({ email, password })
           : await api.register({ email, name, password });
       onAuthenticated(session.user);
     } catch (requestError) {
-      setError(requestError.message || "Sign in failed.");
+      if (requestError?.waking) {
+        setError("The service may be waking up. Nothing was submitted. Wait a moment and try again.");
+      } else if (requestError?.status === 401) {
+        setError("The email or password was not accepted.");
+      } else if (requestError?.uncertain) {
+        setError("The service did not confirm the result. Check the current record before deciding again. Nothing has been marked successful or failed.");
+      } else {
+        setError(requestError.message || "Sign in failed.");
+      }
     } finally {
       setBusy(false);
     }
@@ -70,6 +82,7 @@ function LoginPage({ onAuthenticated }) {
             <span>Password</span>
             <input
               autoComplete={mode === "login" ? "current-password" : "new-password"}
+              minLength={mode === "register" ? 8 : 1}
               onChange={(event) => setPassword(event.target.value)}
               required
               type="password"
@@ -109,8 +122,8 @@ function ConnectionError({ error, onRetry }) {
       <div className="connection-card">
         <div className="error-icon"><Icon name="alert" size={22} /></div>
         <h1>Can’t connect to AgentShield</h1>
-        <p>{error?.message || "The API could not be reached."}</p>
-        <p className="connection-url">API endpoint: <code>{api.baseUrl}</code></p>
+        <p>{error?.waking ? "The service may be waking up. Wait a moment and try again." : error?.uncertain ? "The API outcome is uncertain." : error?.message || "The API could not be reached."}</p>
+        <p className="connection-url">The dashboard uses the same-origin API route.</p>
         <Button onClick={onRetry}><Icon name="refresh" size={16} /> Try again</Button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { approvalPresentation, decisionSubmissionAllowed, validateApprovalList } from "../services/approvals.js";
 import { api } from "../services/api.js";
 import {
   Button,
@@ -212,30 +213,33 @@ function ActivityFeed({ items, agentNames, onViewAll }) {
   );
 }
 
-function ApprovalRequest({ item, agentNames, onDecision, busy }) {
+function ApprovalRequest({ item, agentNames, onDecision, onRetry, busy }) {
   const action = item.actionDetails;
-  const agentName = agentNames.get(item.agent_id) || `Agent ${shortId(item.agent_id)}`;
-  const isExpired = item.effectively_expired === true;
-  const summary = action
-    ? `${agentName} wants to ${actionLabel(action)}`
-    : `${agentName} has an action waiting for review`;
+  const view = approvalPresentation(item, action, agentNames);
+  const agentName = view.agentName || (view.agentId ? `Agent ${shortId(view.agentId)}` : "");
+  const isExpired = view.expired;
+  const summary = view.detailFailed
+    ? "Action details are unavailable"
+    : `${agentName} wants to ${actionLabel(action)}`;
 
   return (
     <div className="request-row">
       <div className="request-copy">
         <strong>{summary}</strong>
         <small>
-          {item.actionError
-            ? `Request ${shortId(item.action_request_id)} · details unavailable: ${item.actionError.message}`
-            : action
-              ? `${humanize(action.tool)} · ${relativeTime(item.created_at)}`
-              : `Request ${shortId(item.action_request_id)} · ${relativeTime(item.created_at)}`}
+          {view.detailFailed
+            ? "Approve and deny are disabled until the action record can be checked."
+            : `Decision ${decisionLabel(view.decision)} · Execution ${humanize(view.executionStatus || "not recorded")} · ${relativeTime(item.created_at)}`}
+          {` · Approval ${humanize(view.approvalStatus)}`}
           {isExpired && " · Review window expired"}
         </small>
       </div>
       <div className="request-actions">
+        {view.detailFailed && (
+          <Button onClick={onRetry} size="sm" type="button" variant="secondary">Check again</Button>
+        )}
         <Button
-          disabled={busy || isExpired}
+          disabled={busy || !view.actionable}
           onClick={() => onDecision(item, "rejected")}
           size="sm"
           variant="deny"
@@ -243,7 +247,7 @@ function ApprovalRequest({ item, agentNames, onDecision, busy }) {
           Deny
         </Button>
         <Button
-          disabled={busy || isExpired}
+          disabled={busy || !view.actionable}
           onClick={() => onDecision(item, "approved")}
           size="sm"
           variant="approve"
@@ -264,22 +268,20 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
     ]);
     const dashboard = validateDashboard(dashboardResponse);
     const agents = requireArray(agentsResponse, "agents", ["id", "name", "status"]);
-    const approvals = requireArray(approvalsResponse, "approvals", [
-      "id",
-      "agent_id",
-      "action_request_id",
-      "status",
-      "created_at",
-    ])
+    const approvals = validateApprovalList(approvalsResponse)
       .filter((approval) => approval.status === "pending")
       .slice(0, 3);
     const agentNames = new Map(agents.map((agent) => [agent.id, agent.name]));
     const approvalDetails = await Promise.all(
       approvals.map(async (approval) => {
         try {
-          return { ...approval, actionDetails: await api.action(approval.action_request_id) };
+          const actionDetails = await api.action(approval.action_request_id);
+          if (typeof actionDetails?.id !== "string" || actionDetails.id !== approval.action_request_id || typeof actionDetails.agent_id !== "string" || !actionDetails.agent_id) {
+            return { ...approval, actionDetails: null, actionError: new Error("The action record could not be verified.") };
+          }
+          return { ...approval, actionDetails, agent_id: actionDetails.agent_id };
         } catch (error) {
-          return { ...approval, actionError: error };
+          return { ...approval, actionDetails: null, actionError: error };
         }
       }),
     );
@@ -288,8 +290,17 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
 
   const [busyApprovalId, setBusyApprovalId] = useState("");
   const [decisionError, setDecisionError] = useState("");
+  const decidingRef = useRef(false);
 
   async function decide(approval, status) {
+    if (decidingRef.current) return;
+    if (!decisionSubmissionAllowed({ approval, action: approval.actionDetails, busy: false })) {
+      setDecisionError(approval.actionDetails
+        ? "This approval can no longer be decided."
+        : "This approval cannot be decided until its action details are verified.");
+      return;
+    }
+    decidingRef.current = true;
     setDecisionError("");
     setBusyApprovalId(approval.id);
     try {
@@ -298,6 +309,7 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
     } catch (error) {
       setDecisionError(getErrorMessage(error));
     } finally {
+      decidingRef.current = false;
       setBusyApprovalId("");
     }
   }
@@ -368,6 +380,7 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
                         item={approval}
                         key={approval.id}
                         onDecision={decide}
+                        onRetry={remote.refresh}
                       />
                     ))}
                   </div>
