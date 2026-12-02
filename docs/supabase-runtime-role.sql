@@ -1,0 +1,65 @@
+-- Template for a later Supabase setup. Do not run this against a live project
+-- until that setup is authorized. Replace the placeholders. Do not put a real
+-- password in this file.
+--
+-- Use an administrative or migration connection for this script. The API then
+-- uses agentshield_runtime. The migration role keeps ownership of the tables.
+-- The runtime role is not a member of postgres, supabase_admin, or service_role,
+-- and it must not be granted those roles later.
+--
+-- This file has not been executed on Supabase. Nothing below is a verified
+-- cloud result. Enabling RLS does not limit a role that owns the tables or
+-- has BYPASSRLS. The runtime role is neither.
+--
+-- The API enforces which user owns an agent. The runtime policies below allow
+-- the API role to read and write the rows it is permitted to reach. They do
+-- not give that access to anon or authenticated. The Data API stays disabled.
+-- If a future migration creates a table, grant the same four privileges and
+-- add the same runtime policy in that migration. Default privileges do not
+-- create policies.
+
+-- CREATE ROLE agentshield_runtime
+--     LOGIN
+--     NOINHERIT
+--     NOBYPASSRLS
+--     PASSWORD 'replace-with-a-secret-manager-value';
+-- GRANT CONNECT ON DATABASE postgres TO agentshield_runtime;
+-- GRANT USAGE ON SCHEMA public TO agentshield_runtime;
+-- REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+-- REVOKE CREATE ON SCHEMA public FROM agentshield_runtime;
+-- REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+-- REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON
+--     users, agents, policies, action_requests, approvals, audit_logs,
+--     agent_credentials, user_sessions, benchmark_results
+--     TO agentshield_runtime;
+-- The application assigns UUID primary keys itself, so no sequence grant is
+-- required for those keys. Do not grant sequence privileges unless a future
+-- migration actually uses a sequence.
+--
+-- ALTER DEFAULT PRIVILEGES FOR ROLE agentshield_migration IN SCHEMA public
+--     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO agentshield_runtime;
+-- ALTER DEFAULT PRIVILEGES FOR ROLE agentshield_migration IN SCHEMA public
+--     REVOKE ALL ON TABLES FROM PUBLIC;
+--
+-- Repeat the following two statements for each of the nine tables. The policy
+-- name and table name change. FOR ALL covers SELECT, INSERT, UPDATE, and DELETE.
+-- ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE users FORCE ROW LEVEL SECURITY;
+-- CREATE POLICY agentshield_runtime_users ON users
+--     FOR ALL TO agentshield_runtime
+--     USING (true)
+--     WITH CHECK (true);
+--
+-- Do not create a policy for anon, authenticated, or PUBLIC.
+-- The service role remains an administrative credential. Do not use it as DATABASE_URL.
+
+-- Verification checklist, to be run later. Record the results before describing
+-- the role as verified:
+-- 1. As agentshield_runtime, SELECT, INSERT, UPDATE, and DELETE succeed on each
+--    application table the API uses, with RLS enabled and forced.
+-- 2. CREATE TABLE, DROP TABLE, ALTER TABLE, and CREATE INDEX fail.
+-- 3. GRANT and ALTER ROLE fail, including an attempt to set BYPASSRLS.
+-- 4. The role is not a member of an administrative role and does not own the tables.
+-- 5. A Data API request as anon or authenticated returns no application rows,
+--    and the Data API remains disabled.

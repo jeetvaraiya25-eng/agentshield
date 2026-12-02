@@ -13,8 +13,8 @@ decision that was already stored.
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,8 @@ from app.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalStatus
 from app.security.access import owned_approval
 from app.security.approval_expiry import execution_deadline, pending_has_expired
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
+from app.security.pages import apply_window, descending_before, encode_time_id, mark_page, page_window
+from app.security.request_limits import limit_approval, limit_read
 from app.security.request_hash import matching_request_hash
 
 router = APIRouter(prefix="/approvals", tags=["Approvals"])
@@ -69,22 +71,38 @@ def _pending_expired() -> HTTPException:
 
 @router.get("", response_model=list[ApprovalRead])
 def list_approvals(
+    response: Response,
     approval_status: ApprovalStatus = Query(default=ApprovalStatus.PENDING, alias="status"),
+    page: tuple[int, int] = Depends(page_window),
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
 ) -> list[Approval]:
-    """Return this user's approvals of one status, newest first. The default status is pending."""
+    """Return one page of this user's approvals of one status, newest first."""
+    limit_read(auth.user.id)
+    filters = (Approval.status == approval_status.value, Agent.owner_user_id == auth.user.id)
     try:
-        rows = db.scalars(
+        total = db.scalar(
+            select(func.count())
+            .select_from(Approval)
+            .join(ActionRequest, Approval.action_request_id == ActionRequest.id)
+            .join(Agent, ActionRequest.agent_id == Agent.id)
+            .where(*filters)
+        )
+        statement = apply_window(
             select(Approval)
             .join(ActionRequest, Approval.action_request_id == ActionRequest.id)
             .join(Agent, ActionRequest.agent_id == Agent.id)
-            .where(Approval.status == approval_status.value, Agent.owner_user_id == auth.user.id)
-            .order_by(Approval.created_at.desc(), Approval.id.desc())
-        ).all()
+            .where(*filters)
+            .order_by(Approval.created_at.desc(), Approval.id.desc()),
+            page,
+            descending_before(Approval.created_at, Approval.id, page),
+        )
+        rows = list(db.scalars(statement).all())
     except SQLAlchemyError:
         raise _database_unavailable()
-    return list(rows)
+    nxt = encode_time_id(rows[-1].created_at, rows[-1].id) if len(rows) == page.limit else None
+    mark_page(response, total=int(total or 0), limit=page.limit, offset=page.offset, next_cursor=nxt)
+    return rows
 
 
 @router.get("/{approval_id}", response_model=ApprovalRead)
@@ -94,6 +112,7 @@ def get_approval(
     auth: HumanAuth = Depends(get_current_user),
 ) -> Approval:
     """Return one approval owned through its agent, or 404."""
+    limit_read(auth.user.id)
     return owned_approval(db, approval_id, auth.user.id)
 
 
@@ -105,6 +124,7 @@ def decide_approval_route(
     auth: HumanAuth = Depends(require_csrf),
 ) -> Approval:
     """Record a human decision. The reviewer comes from the logged-in user."""
+    limit_approval(auth.user.id)
     owned_approval(db, approval_id, auth.user.id)
     return decide_approval(db, approval_id, payload, auth.user.name, auth.user.id)
 

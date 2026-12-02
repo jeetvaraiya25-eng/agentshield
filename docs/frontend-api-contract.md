@@ -29,7 +29,17 @@ Human reads do not require the CSRF header. Those routes are agent and policy li
 
 If the browser sends an `Origin` header on registration or login, it must match `CORS_ORIGINS`. A missing `Origin` is allowed for non-browser clients. A disallowed origin returns **403** before a session is created.
 
-Local development uses `SameSite=lax` and does not set the `Secure` flag. A deployed frontend on another site may need a different `COOKIE_SAMESITE` and `ENVIRONMENT` pair. `SameSite=none` is accepted only when `ENVIRONMENT` is `production`, which also sets `Secure`. Production cookie and CSRF deployment still needs a separate review before a cross-site frontend is turned on. CORS is not the CSRF defense.
+Local development uses `SameSite=lax` and does not set the `Secure` flag. `SameSite=none` is accepted only when `ENVIRONMENT` is `production`, which also sets `Secure`. CORS is not the CSRF defense. The session cookie stays HttpOnly. Do not copy it into `localStorage`.
+
+The recommended production layout is a same-origin Next.js proxy: the browser talks only to the Vercel origin, and the Next.js server calls Render. Use `COOKIE_SAMESITE=lax`, `Secure` cookies, and an empty CORS list because the browser never calls Render directly. This layout is specified here and has not been exercised in a browser.
+
+The proxy forwards the browser `Cookie` header to Render and forwards `Authorization`, `Content-Type`, and `X-CSRF-Token`. Register and login return two `Set-Cookie` headers, one for `agentshield_session` and one for `agentshield_csrf`. The proxy must forward each `Set-Cookie` separately. Joining them into one header drops or corrupts a cookie. It also forwards later `Set-Cookie` headers from logout.
+
+After a refresh, the login JSON is gone. JavaScript reads `agentshield_csrf` from `document.cookie` and sends that value as `X-CSRF-Token`. The session cookie stays HttpOnly, so JavaScript cannot read it and the browser attaches it on its own. Do not copy either cookie into `localStorage`. The readable cookie is the CSRF token, not the session secret. The server accepts a mutation only when the header, the cookie, and the stored session hash all match.
+
+A missing, expired, or revoked session returns **401**. Logout is `POST /auth/logout` with the CSRF header and returns **204**, which clears both cookies. Human mutations are agent create and update, credential rotation and revocation, policy create, update, and delete, approval decisions, action explanations, and logout.
+
+A direct browser call from Vercel to Render is a cross-site request. It needs `COOKIE_SAMESITE=none`, `Secure` cookies, and an explicit `https://` origin in `CORS_ORIGINS`. The CSRF cookie is set on the Render host, so JavaScript on the Vercel host cannot read it. The frontend must keep the `csrf_token` from the login JSON. Third-party cookie blocking can drop the session cookie on that cross-site call. Do not turn CSRF off to avoid that. This direct layout is not the recommended Milestone 19 deployment.
 
 ## Login
 
@@ -63,7 +73,27 @@ const session = await response.json();
 const csrfToken = session.csrf_token;
 ```
 
-Keep `csrfToken` in memory for later mutations. Do not put the session cookie into JavaScript.
+Use `csrfToken` for mutations in the current page. After a refresh, read `agentshield_csrf` from `document.cookie` instead. Do not put the session cookie into JavaScript or `localStorage`.
+
+## Limits, size, and safe errors
+
+The API limits requests inside one backend process. The limit resets when that process restarts and is not shared across workers or instances. A limited request returns **429** with `Retry-After` set to a whole number of seconds and `Cache-Control: no-store`. The body is `{"detail":"Too many requests. Try again later."}`. Show that as a limit, not as a wrong password or a failed execution. Do not sleep for a `Retry-After` value that was not produced by this API, and do not retry `POST /actions` or `POST /actions/{id}/execute` automatically.
+
+A body larger than 64 KiB returns **413** before the route runs. `POST /actions/{id}/execute` and `POST /actions/{id}/explain` reject a body larger than 1,024 bytes. A non-empty execute or explain body that is under that cap still returns **422**, because those routes do not accept a body. Unsupported `Content-Encoding` returns **415**. Validation errors return **422** and do not include the rejected value.
+
+`resource` is at most 2,048 characters. A policy or agent `description` and an approval `comment` are at most 2,048 characters. `arguments` must be JSON, at most 32 KiB when serialized, at most 8 levels deep, and at most 64 fields or items in one object or array. An oversize value is rejected. It is not shortened before the policy decision or the request hash.
+
+List routes keep a JSON array. They accept `limit` (default 50, maximum 100), `offset` (default 0, maximum 10000), and `cursor`. `offset` above 10000 is rejected so a request cannot scan an unbounded prefix. When a page is full, `X-Next-Cursor` continues from the last row and reaches records past that offset cap. Send `cursor` without `offset`. The headers `X-Total-Count`, `X-Limit`, and `X-Offset` still describe the match. This applies to agent actions, agents, credentials, policies, approvals, and the audit list. Ordering is stable, with the record id as the tie-breaker. Audit responses stay an object with `items`, `total`, `limit`, and `offset`.
+
+Validation errors return field location, a safe message, and an error type. They do not include the rejected password, token, or argument text. A malformed, unknown, or revoked API key returns the same **401** `Invalid API key.` A bad or revoked session returns **401** `Invalid session.` Those failures use separate process budgets and do not spend an authenticated user's or agent's quota. Logout and credential revocation stay available to a valid session.
+
+Production responses include `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, and `Cache-Control: no-store` when the route did not set a cache header. Production also sends `Strict-Transport-Security`. That assumes the Render or Vercel edge terminates HTTPS. The API does not trust `X-Forwarded-Proto`. `/docs` and `/openapi.json` are off in production unless `API_DOCS_ENABLED=true`. `/health` remains unauthenticated and does not check the database or Gemini. Credentialed CORS allows `GET`, `POST`, `PATCH`, `DELETE`, and `OPTIONS`, and the headers `Authorization`, `Content-Type`, and `X-CSRF-Token`. Exposed headers include `Retry-After`, `X-Total-Count`, `X-Limit`, `X-Offset`, and `X-Next-Cursor`. An origin that is not listed is not reflected.
+
+`execution_result` on a successful execute response, a replay or recovery **409**, a human action read, and an agent status read contains only an allowlisted `outcome` and, for a successful database read, an integer `row_count`. Unexpected stored fields are omitted. Invalid stored data becomes `{"outcome":"unrecognized"}` and is not reported as success.
+
+Registration still returns **409** when the email exists. The login and registration limits reduce how fast that can be probed. They do not remove the ability to tell whether an email is registered.
+
+The process-local budgets are: login 5 per normalized email and 30 for the process each minute; registration 5 per normalized email and 30 for the process each minute; credential creation 10 per user each hour; agent creation 20 per user each hour; action submission 60 per agent and 300 for the process each minute; execution 30 per agent and 150 for the process each minute; status reads 120 per agent each minute; approval decisions 60 per user each minute; policy and agent-status changes 60 per user each minute; human reads 60 per user and 600 for the process each minute; explanations 30 per user each minute, in addition to the Gemini limiter; invalid API keys 60 for the process each minute. Logout and credential revocation are not limited. Invalid API keys do not consume an agent's execution budget. Login attempts are counted before the password hash is checked.
 
 ## Agents and credentials
 

@@ -33,6 +33,7 @@ from agentshield.errors import (
     MalformedResponse,
     NetworkTimeout,
     PolicyDenied,
+    RateLimited,
     RequestRejected,
     SimulatorFailed,
     UncertainExecution,
@@ -295,8 +296,27 @@ class AgentShield:
             raise InvalidCredentials("The API key was rejected.", **common)
         if status_code == 404:
             raise ActionNotFound("The action was not found.", **common)
+        if status_code == 413:
+            raise RequestRejected("The backend rejected the request because it is too large.", **common)
         if status_code == 422:
             raise RequestRejected("The backend rejected the request.", **common)
+        if status_code == 429:
+            # A matching detail is the application's admission text, but the SDK
+            # cannot prove the response came from the application. POST stays uncertain.
+            if operation == "execute":
+                raise UncertainExecution(
+                    "The execution request may have reached the backend. The SDK did not retry it.",
+                    **common,
+                )
+            if operation == "submit":
+                raise UncertainSubmission(
+                    "The action submission may have reached the backend. The SDK did not create another action.",
+                    operation=operation,
+                    status_code=status_code,
+                )
+            if message == "Too many requests. Try again later.":
+                raise RateLimited("The response was HTTP 429.", **common)
+            raise UnexpectedResponse("The backend returned a response the SDK does not accept.", **common)
         if message == _INACTIVE:
             raise InactiveAgent("The agent is inactive.", **common)
         if message == _MISMATCH:

@@ -21,6 +21,7 @@ from agentshield import (
     MalformedResponse,
     NetworkTimeout,
     PolicyDenied,
+    RateLimited,
     RequestRejected,
     SimulatorFailed,
     UncertainExecution,
@@ -284,7 +285,14 @@ def test_http_errors_map_without_exposing_server_text():
         (409, {"detail": "This action is waiting for approval."}, ApprovalUnavailable, "execute"),
         (409, {"detail": {"message": "This action cannot be executed again.", "result": {"password": LEAK}}}, ExecutionConflict, "execute"),
         (409, {"detail": {"message": "The execution claim expired with an uncertain outcome and will not be retried."}}, UnknownOutcome, "execute"),
+        (413, {"detail": f"too large {LEAK}"}, RequestRejected, "submit"),
         (422, {"detail": [{"msg": LEAK}]}, RequestRejected, "submit"),
+        (429, {"detail": "Too many requests. Try again later."}, UncertainExecution, "execute"),
+        (429, {"detail": "Too many requests. Try again later."}, UncertainSubmission, "submit"),
+        (429, {"detail": "Too many requests. Try again later."}, RateLimited, "status"),
+        (429, {"detail": f"gateway {LEAK}", "Retry-After": "999999"}, UncertainExecution, "execute"),
+        (429, {"detail": f"gateway {LEAK}"}, UncertainSubmission, "submit"),
+        (429, {"detail": f"gateway {LEAK}"}, UnexpectedResponse, "status"),
         (502, {"detail": {"message": "The simulated tool reported a failure.", "result": {"password": LEAK}}}, SimulatorFailed, "execute"),
         (503, {"detail": "The database could not complete the request."}, BackendUnavailable, "status"),
         (503, {"detail": {"message": "The execution outcome is uncertain and will not be retried."}}, UnknownOutcome, "execute"),
@@ -408,6 +416,35 @@ def test_submission_rejects_a_changed_resource_without_echoing_it():
         client.submit("email", "send", {"to": "person@example.com", "subject": "Hello", "body": "A short note"}, resource="inbox")
     assert raised.value.action_id == uuid.UUID(ACTION)
     assert "private-resource-value" not in str(raised.value)
+    assert len(requests) == 1
+    client.close()
+
+
+def test_a_copied_rate_limit_detail_does_not_prove_the_action_was_unchanged():
+    detail = {"detail": "Too many requests. Try again later."}
+    client, requests = _client(lambda _request: _json(429, detail))
+    with pytest.raises(UncertainExecution) as executed:
+        client.execute(ACTION)
+    assert executed.value.status_code == 429
+    assert "may have reached the backend" in str(executed.value)
+    assert "before changing" not in str(executed.value)
+    assert "did not" not in str(executed.value).replace("did not retry", "")
+    assert len(requests) == 1
+    client.close()
+    client, requests = _client(lambda _request: _json(429, detail))
+    with pytest.raises(UncertainSubmission) as submitted:
+        client.submit("email", "send", {"body": "note"})
+    assert submitted.value.status_code == 429
+    assert "may have reached the backend" in str(submitted.value)
+    assert "before changing" not in str(submitted.value)
+    assert len(requests) == 1
+    client.close()
+    client, requests = _client(lambda _request: _json(429, detail))
+    with pytest.raises(RateLimited) as limited:
+        client.status(ACTION)
+    assert str(limited.value) == "The response was HTTP 429."
+    assert limited.value.status_code == 429
+    assert "before changing" not in str(limited.value)
     assert len(requests) == 1
     client.close()
 

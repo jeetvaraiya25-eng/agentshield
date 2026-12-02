@@ -16,6 +16,7 @@ from app.database.models import User, UserSession
 from app.schemas.auth import AuthSessionRead, UserLogin, UserRead, UserRegister
 from app.security.credentials import AuthenticationNotConfigured, hash_password, new_user_session, verify_password
 from app.security.dependencies import HumanAuth, attach_auth_cookies, clear_auth_cookies, require_csrf
+from app.security.request_limits import limit_login, limit_register
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -57,6 +58,7 @@ def register(
 ) -> AuthSessionRead:
     """Create a human account and start a session."""
     _trusted_origin_or_403(request)
+    limit_register(payload.email)
     try:
         existing = db.scalar(select(User).where(User.email == payload.email))
     except SQLAlchemyError:
@@ -98,6 +100,7 @@ def login(
 ) -> AuthSessionRead:
     """Start a session when the email and password match an active account."""
     _trusted_origin_or_403(request)
+    limit_login(payload.email)
     try:
         user = db.scalar(select(User).where(User.email == payload.email))
         stored_hash = user.password_hash if user is not None else None

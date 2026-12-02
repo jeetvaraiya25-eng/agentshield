@@ -201,7 +201,7 @@ def test_allow_payment_is_distinct_and_history_is_retained() -> None:
     assert "protected_execution_allow_payment" != "protected_execution_approved_payment"
 
 
-def test_multi_run_keeps_separate_fingerprints_and_failures() -> None:
+def test_multi_run_keeps_separate_fingerprints_and_failures(monkeypatch) -> None:
     from benchmark.final_report import AssembleError, _multi_run, _require_multi_run
     from benchmark.snapshot import build_snapshot, hackathon_summary
 
@@ -239,7 +239,12 @@ def test_multi_run_keeps_separate_fingerprints_and_failures() -> None:
     }
     sqlite_allow = _allow_report("sqlite", "current-fingerprint")
     postgres_allow = _allow_report("postgresql", "current-fingerprint")
+    monkeypatch.setattr("benchmark.final_report._production_paths_changed", lambda: False)
     _require_multi_run(security, sqlite_perf, postgres_perf, sqlite_allow, postgres_allow)
+    monkeypatch.setattr("benchmark.final_report._production_paths_changed", lambda: True)
+    with pytest.raises(AssembleError, match="production_tree_changed"):
+        _require_multi_run(security, sqlite_perf, postgres_perf, sqlite_allow, postgres_allow)
+    monkeypatch.setattr("benchmark.final_report._production_paths_changed", lambda: False)
     report = _multi_run(security, sqlite_perf, postgres_perf, sqlite_allow, postgres_allow)
     assert report["assembly"] == "multi_run"
     assert report["provenance"]["official_performance_fingerprint"] == "official-fingerprint"

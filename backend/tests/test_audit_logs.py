@@ -298,10 +298,11 @@ def test_unowned_and_inconsistent_relationships_do_not_leak():
     assert intruder_hidden.status_code == 404
     assert hidden_read.json() == intruder_hidden.json()
     safe = owner.get(f"/audit-logs/{leaked_id}")
-    assert safe.status_code == 200, safe.text
-    assert safe.json()["action_request_id"] is None
+    assert safe.status_code == 404
+    assert safe.json()["detail"] == "Audit event not found."
     assert str(FOREIGN_ACTION) not in safe.text
     assert NESTED_SECRET not in safe.text
+    assert str(leaked_id) not in listed.text
 
 
 def test_historical_and_malicious_detail_is_redacted_without_rewriting_the_row():
@@ -427,3 +428,80 @@ def test_malformed_detail_and_database_errors_fail_safely(monkeypatch):
     failed_one = owner.get(f"/audit-logs/{broken.id}")
     assert failed_one.status_code == 503
     assert "audit-secret" not in failed_one.text
+
+
+def test_mismatched_audit_links_are_hidden_from_lists_totals_and_dashboard():
+    owner, account = _client("Audit Owner")
+    other, _other_account = _client("Audit Other")
+    first = _agent(owner, account, "owned-one")
+    second = _agent(owner, account, "owned-two")
+    foreign = _agent(other, _other_account, "foreign-agent")
+    _allow_email(owner, account, first["id"])
+    _allow_email(owner, account, second["id"])
+    _allow_email(other, _other_account, foreign["id"])
+    own_action = _action(owner, first["api_key"], first["id"])
+    other_action = _action(owner, second["api_key"], second["id"])
+    foreign_action = _action(other, foreign["api_key"], foreign["id"])
+    visible = _insert(
+        uuid.UUID(first["id"]),
+        action_request_id=uuid.UUID(own_action),
+        event_type="action_decided",
+        decision="ALLOW",
+        created_at=datetime(2026, 1, 3, tzinfo=timezone.utc),
+    )
+    agent_only = _insert(
+        uuid.UUID(first["id"]),
+        event_type="action_requested",
+        created_at=datetime(2026, 1, 4, tzinfo=timezone.utc),
+    )
+    same_user = _insert(
+        uuid.UUID(first["id"]),
+        action_request_id=uuid.UUID(other_action),
+        event_type="execution_succeeded",
+        decision="ALLOW",
+        detail={"tool": "email", "action": "send", "reason": "simulator_completed"},
+        created_at=datetime(2026, 1, 5, tzinfo=timezone.utc),
+    )
+    foreign_link = _insert(
+        uuid.UUID(first["id"]),
+        action_request_id=uuid.UUID(foreign_action),
+        event_type="execution_succeeded",
+        decision="ALLOW",
+        detail={"tool": "payments", "action": "charge", "reason": "simulator_completed"},
+        created_at=datetime(2026, 1, 6, tzinfo=timezone.utc),
+    )
+    dangling = _insert(
+        uuid.UUID(first["id"]),
+        action_request_id=uuid.uuid4(),
+        event_type="execution_failed",
+        created_at=datetime(2026, 1, 7, tzinfo=timezone.utc),
+    )
+    hidden_ids = {str(same_user.id), str(foreign_link.id), str(dangling.id)}
+    page = owner.get("/audit-logs", params={"agent_id": first["id"], "limit": 100, "offset": 0})
+    assert page.status_code == 200, page.text
+    identifiers = {item["id"] for item in page.json()["items"]}
+    assert page.json()["total"] == len(identifiers)
+    assert str(visible.id) in identifiers
+    assert str(agent_only.id) in identifiers
+    assert hidden_ids.isdisjoint(identifiers)
+    assert "payments" not in page.text
+    listed = owner.get("/audit-logs", params={"agent_id": first["id"], "limit": 1, "offset": 0})
+    assert listed.json()["total"] == page.json()["total"]
+    assert len(listed.json()["items"]) == 1
+    assert listed.json()["items"][0]["id"] not in hidden_ids
+    for hidden in (same_user, foreign_link, dangling):
+        missing = owner.get(f"/audit-logs/{hidden.id}")
+        assert missing.status_code == 404
+        assert missing.json()["detail"] == "Audit event not found."
+        assert foreign_action not in missing.text
+    found = owner.get(f"/audit-logs/{visible.id}")
+    assert found.status_code == 200
+    assert found.json()["action_request_id"] == own_action
+    agent_only_read = owner.get(f"/audit-logs/{agent_only.id}")
+    assert agent_only_read.status_code == 200
+    assert agent_only_read.json()["action_request_id"] is None
+    dashboard = owner.get("/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+    recent = {item["id"] for item in dashboard.json()["recent_activity"]}
+    assert hidden_ids.isdisjoint(recent)
+    assert foreign_action not in dashboard.text

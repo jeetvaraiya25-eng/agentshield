@@ -6,7 +6,7 @@ A resource that belongs to someone else is reported as missing.
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -65,18 +65,25 @@ def owned_action(db: Session, action_id: UUID, owner_id: UUID) -> ActionRequest:
     return action_request
 
 
-def owned_audit(db: Session, audit_id: UUID, owner_id: UUID) -> tuple[AuditLog, UUID | None]:
-    """Return an owned audit and its action id when that action shares its agent.
+def audit_matches_action():
+    """True for an agent-only audit, or an action owned by that same agent.
 
-    A missing row and another user's row produce the same not-found error.
-    An action id that belongs to a different agent is omitted.
+    A non-null action id with no row, or an action on a different agent, is not visible.
+    """
+    return or_(AuditLog.action_request_id.is_(None), ActionRequest.agent_id == AuditLog.agent_id)
+
+
+def owned_audit(db: Session, audit_id: UUID, owner_id: UUID) -> tuple[AuditLog, UUID | None]:
+    """Return an owned audit whose action, when present, belongs to the same agent.
+
+    A missing row, another user's row, and a mismatched action produce the same not-found error.
     """
     try:
         row = db.execute(
             select(AuditLog, ActionRequest.agent_id)
             .join(Agent, AuditLog.agent_id == Agent.id)
             .outerjoin(ActionRequest, AuditLog.action_request_id == ActionRequest.id)
-            .where(AuditLog.id == audit_id, Agent.owner_user_id == owner_id)
+            .where(AuditLog.id == audit_id, Agent.owner_user_id == owner_id, audit_matches_action())
         ).one_or_none()
     except SQLAlchemyError:
         raise database_unavailable()

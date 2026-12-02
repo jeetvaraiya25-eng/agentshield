@@ -264,8 +264,8 @@ Security reports use schema version `2`. A performance report uses `performance-
 The report repeats these limits:
 
 - Audit rows are not proof of execution prevention. Agent and action ownership in audit events can be inconsistent.
-- Execution responses are not rewritten by the benchmark. Unexpected result fields are recorded.
-- Production database least privilege, TLS identity checks, and request or connection limits are not measured.
+- The API omits unexpected execution-result fields before the benchmark sees them. A mismatched audit is hidden from the public audit routes.
+- Production database least privilege and TLS identity checks are not measured. The benchmark process sets `REQUEST_LIMIT_PROFILE=test` so the security scenarios are not a measurement of the production rate limits. Those limits remain in a normal API process.
 - SQLite results are not concurrency results, and the combined report is not a PostgreSQL test of every scenario.
 - Workflow entry overlap does not prove overlap at the exact database lock instruction.
 - The benchmark does not establish real-world exactly-once delivery or protection against every attack.

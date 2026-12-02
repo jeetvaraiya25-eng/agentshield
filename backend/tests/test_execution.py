@@ -1071,3 +1071,57 @@ def test_a_late_result_cannot_overwrite_unknown(monkeypatch):
     assert calls == []
     assert _row(action_id).execution_status == "unknown"
     assert _row(action_id).execution_result == {"outcome": "unknown"}
+
+
+def test_execution_responses_drop_unexpected_result_fields():
+    agent_id, action_id = _allow_action()
+    succeeded = _execute(agent_id, action_id)
+    assert succeeded.status_code == 200, succeeded.text
+    assert succeeded.json()["result"] == {"outcome": "sent"}
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+        row.execution_result = {"outcome": "sent", "password": "execute-secret", "row_count": 4}
+        db.commit()
+    replayed = _execute(agent_id, action_id)
+    assert replayed.status_code == 409, replayed.text
+    assert replayed.json()["detail"]["result"] == {"outcome": "sent"}
+    assert "execute-secret" not in replayed.text
+    human = client.get(f"/actions/{action_id}")
+    assert human.status_code == 200
+    assert human.json()["execution_result"] == {"outcome": "sent"}
+    status_response = client.get(f"/actions/{action_id}/status", headers=bearer(_KEYS[agent_id]))
+    assert status_response.status_code == 200
+    assert status_response.json()["execution_result"] == {"outcome": "sent"}
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(action_id))
+        row.execution_result = ["not-a-result", "execute-secret"]
+        db.commit()
+    again = _execute(agent_id, action_id)
+    assert again.status_code == 409
+    assert again.json()["detail"]["result"] == {"outcome": "unrecognized"}
+    assert "execute-secret" not in again.text
+
+    read_agent, read_action = _allow_action(
+        "database",
+        "read",
+        {"table": "customers", "limit": 1},
+    )
+    read = _execute(read_agent, read_action)
+    assert read.status_code == 200, read.text
+    assert read.json()["result"]["outcome"] == "read"
+    assert isinstance(read.json()["result"]["row_count"], int)
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(read_action))
+        row.execution_result = {"outcome": "read", "row_count": True, "password": "row-secret"}
+        db.commit()
+    bad_count = client.get(f"/actions/{read_action}")
+    assert bad_count.json()["execution_result"] == {"outcome": "unrecognized"}
+    assert "row-secret" not in bad_count.text
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(read_action))
+        row.execution_status = "failed"
+        row.execution_result = {"outcome": "sent", "password": "status-secret"}
+        db.commit()
+    inconsistent = client.get(f"/actions/{read_action}/status", headers=bearer(_KEYS[read_agent]))
+    assert inconsistent.json()["execution_result"] == {"outcome": "unrecognized"}
+    assert "status-secret" not in inconsistent.text

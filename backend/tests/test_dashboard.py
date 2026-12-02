@@ -209,12 +209,20 @@ def test_recent_activity_is_limited_and_sanitized(monkeypatch):
                 AuditLog(
                     id=uuid.UUID(f"22222222-2222-4222-8222-{number:012d}"),
                     agent_id=agent_id,
-                    action_request_id=foreign_action.id,
                     event_type="action_requested",
                     created_at=moment,
                     detail={"tool": "wire", "action": "transfer", "resource": SECRET, "comment": SECRET},
                 )
             )
+        mismatched = AuditLog(
+            id=uuid.UUID("22222222-2222-4222-8222-000000000099"),
+            agent_id=agent_id,
+            action_request_id=foreign_action.id,
+            event_type="execution_succeeded",
+            created_at=moment,
+            detail={"tool": "payments", "action": "charge", "resource": SECRET},
+        )
+        rows.append(mismatched)
         db.add_all(rows)
         db.commit()
         foreign_action_id = str(foreign_action.id)
@@ -228,6 +236,7 @@ def test_recent_activity_is_limited_and_sanitized(monkeypatch):
     assert all(item["action_request_id"] is None for item in activity)
     assert all(item["tool"] == "unrecognized_tool" for item in activity)
     assert foreign_action_id not in response.text
+    assert "000000000099" not in response.text
     assert SECRET not in response.text
 
 

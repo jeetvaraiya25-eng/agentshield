@@ -116,8 +116,24 @@ class BackendUnavailable(APIError):
     """The backend could not complete a read or rejected the service configuration."""
 
 
+class RateLimited(APIError):
+    """A response whose HTTP status is 429.
+
+    This names the status the SDK received. It does not prove which host
+    produced the response, and it does not prove that a request avoided
+    submission or execution. The application uses one fixed detail when it
+    refuses a request before changing an action. An intermediary can return
+    that same detail, so a POST carrying it stays UncertainSubmission or
+    UncertainExecution and is not retried.
+    """
+
+
 class RequestRejected(APIError):
-    """The backend rejected the request before changing the action."""
+    """The response rejected the request as invalid or too large.
+
+    The application enforces those checks before it changes an action. A
+    copied status does not prove that, and the SDK does not retry the POST.
+    """
 
 
 class UnexpectedResponse(APIError):

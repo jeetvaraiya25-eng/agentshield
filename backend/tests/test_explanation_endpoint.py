@@ -496,9 +496,12 @@ def test_shared_user_budget_falls_back_without_a_second_provider_call(monkeypatc
 def test_explanation_body_is_capped_without_echoing_it():
     client, account, action_id = _owned_action()
     oversized = _explain(client, account, action_id, body=b"x" * 2048 + LEAK.encode())
-    assert oversized.status_code == 422
-    assert oversized.json()["detail"] == "Explanation does not accept a request body."
+    assert oversized.status_code == 413
+    assert oversized.json()["detail"] == "The request body is too large."
     assert LEAK not in oversized.text
+    small = _explain(client, account, action_id, body=b"x")
+    assert small.status_code == 422
+    assert small.json()["detail"] == "Explanation does not accept a request body."
     blank = _explain(client, account, action_id, body=b" \r\n\t")
     assert blank.status_code == 200
 

@@ -32,6 +32,7 @@ from app.schemas.dashboard import (
 )
 from app.security.access import database_unavailable
 from app.security.dependencies import HumanAuth, get_current_user
+from app.security.request_limits import limit_read
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
@@ -47,6 +48,7 @@ def get_dashboard(
     auth: HumanAuth = Depends(get_current_user),
 ) -> DashboardRead:
     """Return this user's counts. An agent API key is not accepted."""
+    limit_read(auth.user.id)
     now = _now()
     cutoff = now - timedelta(hours=settings.approval_ttl_hours)
     try:

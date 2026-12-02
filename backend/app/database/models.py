@@ -6,7 +6,7 @@ These classes describe the tables. They are not created when the API starts.
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, Uuid
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
@@ -38,6 +38,8 @@ class Agent(Base):
     audit_logs: Mapped[list[AuditLog]] = relationship(back_populates="agent")
     credentials: Mapped[list[AgentCredential]] = relationship(back_populates="agent")
 
+    __table_args__ = (Index("ix_agents_owner_created", "owner_user_id", "created_at", "id"),)
+
 
 class Policy(Base):
     """A permission or restriction that belongs to one agent."""
@@ -56,6 +58,8 @@ class Policy(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     agent: Mapped[Agent] = relationship(back_populates="policies")
+
+    __table_args__ = (Index("ix_policies_agent_order", "agent_id", "priority", "created_at", "id"),)
 
 
 class ActionRequest(Base):
@@ -85,6 +89,8 @@ class ActionRequest(Base):
     approval: Mapped[Approval | None] = relationship(back_populates="action_request", uselist=False)
     audit_logs: Mapped[list[AuditLog]] = relationship(back_populates="action_request")
 
+    __table_args__ = (Index("ix_action_requests_agent_created", "agent_id", "created_at", "id"),)
+
 
 class Approval(Base):
     """The human decision for an action that was held for review."""
@@ -108,6 +114,8 @@ class Approval(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     action_request: Mapped[ActionRequest] = relationship(back_populates="approval")
+
+    __table_args__ = (Index("ix_approvals_status_created", "status", "created_at", "id"),)
 
     @property
     def pending_expires_at(self) -> datetime:
@@ -144,6 +152,12 @@ class AuditLog(Base):
     agent: Mapped[Agent | None] = relationship(back_populates="audit_logs")
     action_request: Mapped[ActionRequest | None] = relationship(back_populates="audit_logs")
 
+    __table_args__ = (
+        Index("ix_audit_logs_agent_created", "agent_id", "created_at", "id"),
+        Index("ix_audit_logs_action_request_id", "action_request_id"),
+        Index("ix_audit_logs_created", "created_at", "id"),
+    )
+
 
 class AgentCredential(Base):
     """A revocable API key for one agent. Only the hash of the secret is stored."""
@@ -160,6 +174,8 @@ class AgentCredential(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     agent: Mapped[Agent] = relationship(back_populates="credentials")
+
+    __table_args__ = (Index("ix_agent_credentials_agent_created", "agent_id", "created_at", "id"),)
 
 
 class User(Base):

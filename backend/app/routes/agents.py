@@ -7,8 +7,8 @@ A human session is required. The plaintext API key is returned once.
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,8 @@ from app.schemas.agents import (
 from app.security.access import owned_agent
 from app.security.credentials import AuthenticationNotConfigured, new_agent_credential
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
+from app.security.pages import apply_window, descending_before, encode_time_id, mark_page, page_window
+from app.security.request_limits import limit_agent_create, limit_credential, limit_mutation, limit_read
 
 router = APIRouter(prefix="/agents", tags=["Agents"])
 
@@ -51,6 +53,7 @@ def create_agent(
     auth: HumanAuth = Depends(require_csrf),
 ) -> AgentCreated:
     """Save one agent, issue its first API key, and return that key once."""
+    limit_agent_create(auth.user.id)
     agent = Agent(
         name=payload.name,
         description=payload.description,
@@ -76,17 +79,26 @@ def create_agent(
 
 @router.get("", response_model=list[AgentRead])
 def list_agents(
+    response: Response,
+    page: tuple[int, int] = Depends(page_window),
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
 ) -> list[Agent]:
-    """Return this user's agents, newest first."""
+    """Return one page of this user's agents, newest first. Headers carry the total."""
+    limit_read(auth.user.id)
     try:
-        agents = db.scalars(
-            select(Agent).where(Agent.owner_user_id == auth.user.id).order_by(Agent.created_at.desc())
-        ).all()
+        total = db.scalar(select(func.count()).select_from(Agent).where(Agent.owner_user_id == auth.user.id))
+        statement = apply_window(
+            select(Agent).where(Agent.owner_user_id == auth.user.id).order_by(Agent.created_at.desc(), Agent.id.desc()),
+            page,
+            descending_before(Agent.created_at, Agent.id, page),
+        )
+        agents = list(db.scalars(statement).all())
     except SQLAlchemyError:
         raise _database_unavailable()
-    return list(agents)
+    nxt = encode_time_id(agents[-1].created_at, agents[-1].id) if len(agents) == page.limit else None
+    mark_page(response, total=int(total or 0), limit=page.limit, offset=page.offset, next_cursor=nxt)
+    return agents
 
 
 @router.get("/{agent_id}", response_model=AgentRead)
@@ -96,6 +108,7 @@ def get_agent(
     auth: HumanAuth = Depends(get_current_user),
 ) -> Agent:
     """Return one agent owned by this user, or 404."""
+    limit_read(auth.user.id)
     return owned_agent(db, agent_id, auth.user.id)
 
 
@@ -107,6 +120,7 @@ def update_agent_status(
     auth: HumanAuth = Depends(require_csrf),
 ) -> Agent:
     """Set an agent to active or inactive."""
+    limit_mutation(auth.user.id)
     agent = owned_agent(db, agent_id, auth.user.id)
     agent.status = payload.status
     try:
@@ -121,20 +135,31 @@ def update_agent_status(
 @router.get("/{agent_id}/credentials", response_model=list[CredentialRead])
 def list_credentials(
     agent_id: UUID,
+    response: Response,
+    page: tuple[int, int] = Depends(page_window),
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
 ) -> list[AgentCredential]:
-    """Return key ids and hints. Secrets and hashes are not included."""
+    """Return one page of key ids and hints. Secrets and hashes are not included."""
+    limit_read(auth.user.id)
     owned_agent(db, agent_id, auth.user.id)
     try:
-        rows = db.scalars(
+        total = db.scalar(
+            select(func.count()).select_from(AgentCredential).where(AgentCredential.agent_id == agent_id)
+        )
+        statement = apply_window(
             select(AgentCredential)
             .where(AgentCredential.agent_id == agent_id)
-            .order_by(AgentCredential.created_at.desc())
-        ).all()
+            .order_by(AgentCredential.created_at.desc(), AgentCredential.id.desc()),
+            page,
+            descending_before(AgentCredential.created_at, AgentCredential.id, page),
+        )
+        rows = list(db.scalars(statement).all())
     except SQLAlchemyError:
         raise _database_unavailable()
-    return list(rows)
+    nxt = encode_time_id(rows[-1].created_at, rows[-1].id) if len(rows) == page.limit else None
+    mark_page(response, total=int(total or 0), limit=page.limit, offset=page.offset, next_cursor=nxt)
+    return rows
 
 
 @router.post("/{agent_id}/credentials", response_model=CredentialCreated, status_code=status.HTTP_201_CREATED)
@@ -144,6 +169,7 @@ def rotate_credential(
     auth: HumanAuth = Depends(require_csrf),
 ) -> CredentialCreated:
     """Issue another active key. Older keys stay active until they are revoked."""
+    limit_credential(auth.user.id)
     owned_agent(db, agent_id, auth.user.id)
     try:
         credential, api_key = new_agent_credential(agent_id)

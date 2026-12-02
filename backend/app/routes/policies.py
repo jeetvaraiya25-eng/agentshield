@@ -6,7 +6,7 @@ These routes store rules. They do not decide whether an action is allowed.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,8 @@ from app.database.models import Policy
 from app.schemas.policies import PolicyCreate, PolicyRead, PolicyUpdate
 from app.security.access import owned_agent, owned_policy
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
+from app.security.pages import apply_window, encode_policy, mark_page, page_window, policy_after
+from app.security.request_limits import limit_mutation, limit_read
 
 router = APIRouter(prefix="/policies", tags=["Policies"])
 
@@ -37,6 +39,7 @@ def create_policy(
     auth: HumanAuth = Depends(require_csrf),
 ) -> Policy:
     """Save a policy for an agent this user owns."""
+    limit_mutation(auth.user.id)
     owned_agent(db, payload.agent_id, auth.user.id)
     policy = Policy(
         agent_id=payload.agent_id,
@@ -61,18 +64,31 @@ def create_policy(
 @router.get("/{agent_id}", response_model=list[PolicyRead])
 def list_policies(
     agent_id: UUID,
+    response: Response,
+    page: tuple[int, int] = Depends(page_window),
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
 ) -> list[Policy]:
-    """Return that agent's policies. An existing agent with none gets an empty list."""
+    """Return one page of that agent's policies. An existing agent with none gets an empty list."""
+    limit_read(auth.user.id)
     owned_agent(db, agent_id, auth.user.id)
     try:
-        policies = db.scalars(
-            select(Policy).where(Policy.agent_id == agent_id).order_by(Policy.priority, Policy.created_at)
-        ).all()
+        total = db.scalar(select(func.count()).select_from(Policy).where(Policy.agent_id == agent_id))
+        statement = apply_window(
+            select(Policy).where(Policy.agent_id == agent_id).order_by(Policy.priority, Policy.created_at, Policy.id),
+            page,
+            policy_after(Policy.priority, Policy.created_at, Policy.id, page),
+        )
+        policies = list(db.scalars(statement).all())
     except SQLAlchemyError:
         raise _database_unavailable()
-    return list(policies)
+    nxt = (
+        encode_policy(policies[-1].priority, policies[-1].created_at, policies[-1].id)
+        if len(policies) == page.limit
+        else None
+    )
+    mark_page(response, total=int(total or 0), limit=page.limit, offset=page.offset, next_cursor=nxt)
+    return policies
 
 
 @router.patch("/{policy_id}", response_model=PolicyRead)
@@ -83,6 +99,7 @@ def update_policy(
     auth: HumanAuth = Depends(require_csrf),
 ) -> Policy:
     """Change only the fields included in the request."""
+    limit_mutation(auth.user.id)
     policy = owned_policy(db, policy_id, auth.user.id)
     changes = payload.model_dump(exclude_unset=True)
     for field in _REQUIRED_UPDATES:
@@ -108,6 +125,7 @@ def delete_policy(
     auth: HumanAuth = Depends(require_csrf),
 ) -> Response:
     """Remove one policy. The agent is left in place."""
+    limit_mutation(auth.user.id)
     policy = owned_policy(db, policy_id, auth.user.id)
     try:
         db.delete(policy)

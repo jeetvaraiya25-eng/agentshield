@@ -35,7 +35,7 @@ def _bounded_int(value: object, low: int, high: int) -> int | None:
 
 class Settings(BaseSettings):
     # Look for a .env file in the backend folder. Missing variables use the defaults below.
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: str = ""
     supabase_url: str = ""
@@ -71,6 +71,17 @@ class Settings(BaseSettings):
     approval_ttl_hours: int = Field(default=24, ge=1)
     # A claim older than this is reconciled to unknown. It is not run again.
     execution_claim_timeout_seconds: int = Field(default=120, ge=1)
+    # One worker's PostgreSQL pool. SQLite ignores these. The maximum checked-out
+    # connections for that worker is pool size plus overflow.
+    db_pool_size: int = Field(default=5, ge=1, le=20)
+    db_max_overflow: int = Field(default=2, ge=0, le=20)
+    db_pool_timeout_seconds: int = Field(default=5, ge=1, le=60)
+    db_connect_timeout_seconds: int = Field(default=5, ge=1, le=30)
+    db_statement_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    db_lock_timeout_seconds: int = Field(default=3, ge=1, le=30)
+    db_pool_recycle_seconds: int = Field(default=300, ge=30, le=3600)
+    # Production leaves API documentation off unless this is an explicit true value.
+    api_docs_enabled: Annotated[bool, BeforeValidator(_gemini_opt_in)] = False
     environment: str = "development"
     # lax or strict for same-site deployments. none is only valid when cookies are Secure.
     cookie_samesite: str = "lax"
@@ -84,6 +95,9 @@ class Settings(BaseSettings):
         secure = self.environment.strip().lower() == "production"
         if choice == "none" and not secure:
             raise ValueError("COOKIE_SAMESITE=none requires ENVIRONMENT=production so cookies are Secure.")
+        from app.security.production import validate_production
+
+        validate_production(self)
         return self
 
     @property
@@ -95,6 +109,15 @@ class Settings(BaseSettings):
     def database_configured(self) -> bool:
         """True when DATABASE_URL has a non-empty value. It does not test the connection."""
         return bool(self.database_url.strip())
+
+    def __repr__(self) -> str:
+        """Omit connection strings, peppers, and provider keys."""
+        return (
+            "Settings("
+            f"environment={self.environment!r}, "
+            f"database_configured={bool(self.database_url.strip())}, "
+            f"gemini_enabled={self.gemini_enabled})"
+        )
 
     def gemini_runtime(self) -> tuple["GeminiRuntime | None", str]:
         """Return a usable Gemini configuration, or a fixed reason it is unused.

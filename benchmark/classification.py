@@ -10,7 +10,7 @@ from benchmark.scenarios import Scenario
 
 INFRASTRUCTURE_DETAILS = {
     "The database could not complete the request.",
-    "Database is not configured. Set DATABASE_URL in backend/.env.",
+    "Database is not configured.",
     "Authentication is not configured.",
 }
 

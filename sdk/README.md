@@ -4,6 +4,8 @@ The AgentShield SDK is a synchronous Python client for the AgentShield HTTP API.
 
 The backend is the security authority. The SDK does not decide policy, approve actions, or call a tool itself. Every current AgentShield tool is simulated: email is not sent, files are not deleted, payments are not charged, and no customer database is queried.
 
+HTTP 429 on `submit` or `execute` is `UncertainSubmission` or `UncertainExecution`, including when the body repeats this API's admission sentence. That sentence is what the application returns before it changes an action, but the SDK cannot prove the response came from the application, so it does not prove the action was left unchanged. Those POST calls are not retried. A status read that receives the same sentence raises `RateLimited` and reports HTTP 429 without claiming anything about execution. Any other status 429 is `UnexpectedResponse`. HTTP 413 raises `RequestRejected`. A status read retries only a connection failure or a backend-unavailable response, at most twice, and it does not sleep according to `Retry-After`.
+
 `run()`, `resume()`, automatic approval polling, and automatic status retries are not part of this version.
 
 ## Requirements

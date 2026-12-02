@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
@@ -33,6 +34,8 @@ from app.security.credentials import parse_agent_key
 from app.security.dependencies import HumanAuth, get_authenticated_agent, get_current_user, require_csrf
 from app.security.executor import execute_action
 from app.security.interceptor import intercept_action
+from app.security.pages import apply_window, descending_before, encode_time_id, mark_page, page_window
+from app.security.request_limits import limit_execute, limit_explain, limit_read, limit_status, limit_submit
 
 router = APIRouter(prefix="/actions", tags=["Actions"])
 
@@ -60,6 +63,7 @@ def create_action(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="The API key does not match this agent.")
     if agent.status != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This agent is inactive.")
+    limit_submit(agent.id)
     return intercept_action(db, payload)
 
 
@@ -82,6 +86,7 @@ async def execute_stored_action(
     if parsed is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key.")
     key_id, secret = parsed
+    limit_execute(agent.id)
     return execute_action(db, action_id, agent.id, key_id, secret)
 
 
@@ -99,6 +104,7 @@ async def explain_action(
     describes that snapshot. It does not approve, execute, or update the row.
     The provider limits are per process and are applied only after this read.
     """
+    limit_explain(auth.user.id)
     await _reject_unexpected_explanation_body(request)
     response.headers["Cache-Control"] = "no-store"
     owner_key = str(auth.user.id)
@@ -173,6 +179,7 @@ def get_action_status(
     A missing action and another agent's action produce the same not-found response.
     The response describes stored state. It does not authorize a later execution.
     """
+    limit_status(agent.id)
     try:
         action = _load_agent_action(db, action_id, agent.id)
     except SQLAlchemyError:
@@ -225,21 +232,36 @@ def _bearer_token(request: Request) -> str | None:
 @router.get("/agent/{agent_id}", response_model=list[HumanActionRead])
 def list_agent_actions(
     agent_id: UUID,
+    response: Response,
+    page: tuple[int, int] = Depends(page_window),
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(get_current_user),
 ) -> list[HumanActionRead]:
-    """Return one agent's requests, newest first. No requests gives an empty list."""
+    """Return one page of an agent's requests, newest first.
+
+    The body stays a list. X-Total-Count, X-Limit, and X-Offset describe the page.
+    X-Next-Cursor continues after the last row. offset cannot pass 10000.
+    """
+    limit_read(auth.user.id)
     owned_agent(db, agent_id, auth.user.id)
     now = _now()
     try:
-        actions = db.scalars(
+        total = db.scalar(
+            select(func.count()).select_from(ActionRequest).where(ActionRequest.agent_id == agent_id)
+        )
+        statement = apply_window(
             select(ActionRequest)
             .options(joinedload(ActionRequest.approval))
             .where(ActionRequest.agent_id == agent_id)
-            .order_by(ActionRequest.created_at.desc())
-        ).unique().all()
+            .order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc()),
+            page,
+            descending_before(ActionRequest.created_at, ActionRequest.id, page),
+        )
+        actions = list(db.scalars(statement).unique().all())
     except SQLAlchemyError:
         raise _database_unavailable()
+    nxt = encode_time_id(actions[-1].created_at, actions[-1].id) if len(actions) == page.limit else None
+    mark_page(response, total=int(total or 0), limit=page.limit, offset=page.offset, next_cursor=nxt)
     return [_human_action(action, now) for action in actions]
 
 
@@ -250,6 +272,7 @@ def get_action(
     auth: HumanAuth = Depends(get_current_user),
 ) -> HumanActionRead:
     """Return one stored request owned through its agent, or 404."""
+    limit_read(auth.user.id)
     action = owned_action(db, action_id, auth.user.id)
     now = _now()
     try:

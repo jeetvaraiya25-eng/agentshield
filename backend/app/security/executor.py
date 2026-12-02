@@ -64,8 +64,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.database.diagnostics import category, note, sqlstate
 from app.database.models import ActionRequest, Agent, AgentCredential, Approval, AuditLog, Policy
-from app.schemas.actions import Decision, ExecutionRead
+from app.schemas.actions import Decision, ExecutionRead, sanitize_execution_result
 from app.security.approval_expiry import is_past_deadline
 from app.security.credentials import AuthenticationNotConfigured, secret_matches
 from app.security.policy_engine import evaluate
@@ -273,9 +274,11 @@ def _claim(db: Session, action: ActionRequest) -> None:
             raise _replay(db, current)
         _add_log(db, action, "execution_claimed", EXECUTING, "claim_committed")
         _commit(db)
+        note("claim_committed", action_id=str(action.id), execution_status=EXECUTING)
     except HTTPException:
         raise
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
+        note("claim_failed", action_id=str(action.id), error_class=type(exc).__name__, sqlstate=sqlstate(exc), category=category(exc))
         db.rollback()
         raise _database_unavailable()
 
@@ -321,9 +324,12 @@ def _run_simulator(db: Session, action: ActionRequest) -> ExecutionRead:
     arguments = dict(action.arguments or {})
     action_id = action.id
     db.rollback()
+    note("simulator_start", action_id=str(action_id), execution_status=EXECUTING)
     try:
         result = invoke(tool, action_name, arguments)
+        note("simulator_done", action_id=str(action_id), simulator="completed")
     except ToolExecutionFailed:
+        note("simulator_done", action_id=str(action_id), simulator="failed")
         finished = _record_outcome(
             db, _refresh_action(db, action_id), FAILED, {"outcome": "failed"}, "execution_failed", "simulator_failed"
         )
@@ -549,7 +555,7 @@ def _view(db: Session, action: ActionRequest) -> ExecutionRead:
         tool=action.tool,
         action=action.action,
         simulated=True,
-        result=action.execution_result,
+        result=sanitize_execution_result(action.tool, action.action, action.execution_status, action.execution_result),
     )
 
 

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database.connection import get_db
 from app.database.models import Agent, AgentCredential, User, UserSession
+from app.security.request_limits import limit_invalid_credential, limit_invalid_session, limit_unauthenticated
 from app.security.credentials import (
     AuthenticationNotConfigured,
     csrf_matches,
@@ -88,17 +89,21 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> HumanAu
     """Read the human session cookie. Agent API keys are rejected."""
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
+        limit_unauthenticated()
         raise _required()
     parsed = parse_user_token(token)
     if parsed is None:
+        limit_invalid_session()
         raise _invalid_session()
     session_id, secret = parsed
     try:
         row = db.get(UserSession, session_id)
         stored_hash = row.secret_hash if row is not None else None
         if not secret_matches(secret, stored_hash) or row is None:
+            limit_invalid_session()
             raise _invalid_session()
         if row.revoked_at is not None or _is_expired(row.expires_at):
+            limit_invalid_session()
             raise _invalid_session()
         user = db.get(User, row.user_id)
     except AuthenticationNotConfigured:
@@ -106,6 +111,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> HumanAu
     except SQLAlchemyError:
         raise _database_unavailable()
     if user is None or user.status != "active":
+        limit_invalid_session()
         raise _invalid_session()
     return HumanAuth(user=user, session=row)
 
@@ -127,17 +133,21 @@ def get_authenticated_agent(request: Request, db: Session = Depends(get_db)) -> 
     """Read the bearer API key. Human session cookies are ignored here."""
     token = _bearer_token(request)
     if token is None:
+        limit_unauthenticated()
         raise _required()
     parsed = parse_agent_key(token)
     if parsed is None:
+        limit_invalid_credential()
         raise _invalid_key()
     key_id, secret = parsed
     try:
         credential = db.scalar(select(AgentCredential).where(AgentCredential.key_id == key_id))
         stored_hash = credential.secret_hash if credential is not None else None
         if not secret_matches(secret, stored_hash) or credential is None:
+            limit_invalid_credential()
             raise _invalid_key()
         if credential.status != "active" or credential.revoked_at is not None:
+            limit_invalid_credential()
             raise _invalid_key()
         agent = db.get(Agent, credential.agent_id)
     except AuthenticationNotConfigured:
@@ -145,6 +155,7 @@ def get_authenticated_agent(request: Request, db: Session = Depends(get_db)) -> 
     except SQLAlchemyError:
         raise _database_unavailable()
     if agent is None:
+        limit_invalid_credential()
         raise _invalid_key()
     return agent
 

@@ -106,7 +106,7 @@ def dispose_database() -> None:
 
 
 def _rebind_postgres(url: str) -> None:
-    """Replace the import-time engine with a local PostgreSQL engine. The schema is not changed."""
+    """Replace the import-time engine with NullPool. This is the benchmark pool, not production."""
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import NullPool

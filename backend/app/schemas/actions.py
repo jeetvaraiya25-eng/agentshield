@@ -1,10 +1,11 @@
 """Request and response shapes for an action an agent wants to perform."""
 
+import json
 from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.security.approval_expiry import is_past_deadline, pending_deadline, pending_has_expired
 
@@ -26,8 +27,40 @@ class ActionRequestCreate(BaseModel):
     agent_id: UUID
     tool: str = Field(min_length=1, max_length=80)
     action: str = Field(min_length=1, max_length=80)
-    resource: str | None = None
+    resource: str | None = Field(default=None, max_length=2048)
     arguments: dict = Field(default_factory=dict)
+
+    @field_validator("arguments")
+    @classmethod
+    def arguments_are_bounded(cls, value: dict) -> dict:
+        """Reject a payload that is too large or too deep. Do not keep a shortened copy."""
+        _bounded_json(value, depth=1)
+        encoded = json.dumps(value, separators=(",", ":"), sort_keys=True)
+        if len(encoded.encode()) > 32 * 1024:
+            raise ValueError("The arguments are too large.")
+        return value
+
+
+def _bounded_json(value: object, depth: int) -> None:
+    if depth > 8:
+        raise ValueError("The value is too deeply nested.")
+    if isinstance(value, dict):
+        if len(value) > 64:
+            raise ValueError("The value has too many fields.")
+        for item in value.values():
+            _bounded_json(item, depth + 1)
+        return
+    if isinstance(value, list):
+        if len(value) > 64:
+            raise ValueError("The value has too many items.")
+        for item in value:
+            _bounded_json(item, depth + 1)
+        return
+    if isinstance(value, bool) or value is None or isinstance(value, (int, float, str)):
+        if isinstance(value, str) and len(value) > 4096:
+            raise ValueError("A text value is too long.")
+        return
+    raise ValueError("The value is not supported.")
 
 
 class ActionRequestRead(BaseModel):

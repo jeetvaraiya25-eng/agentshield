@@ -32,7 +32,7 @@ class ApprovalDecision(BaseModel):
     """
 
     status: ApprovalStatus
-    comment: str | None = None
+    comment: str | None = Field(default=None, max_length=2048)
 
     @field_validator("status")
     @classmethod

@@ -5,6 +5,7 @@ Importing this module does not import the FastAPI application.
 
 from __future__ import annotations
 
+import atexit
 import os
 import socket
 import tempfile
@@ -16,6 +17,7 @@ from pathlib import Path
 PEPPER = "benchmark-pepper-not-a-secret"
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _STATE: "IsolationState | None" = None
+_ORIGINAL_SOCKETS: dict | None = None
 
 
 class GuardError(OSError):
@@ -84,6 +86,7 @@ def apply_postgres() -> IsolationState:
     os.environ.pop("BENCHMARK_POSTGRES_URL", None)
     _install_guard(state)
     _STATE = state
+    atexit.register(release)
     return state
 
 
@@ -107,7 +110,24 @@ def apply() -> IsolationState:
     _replace_environment(state)
     _install_guard(state)
     _STATE = state
+    atexit.register(release)
     return state
+
+
+def release() -> None:
+    """Restore socket functions and remove this process's temporary directory."""
+    global _STATE, _ORIGINAL_SOCKETS
+    originals = _ORIGINAL_SOCKETS
+    _ORIGINAL_SOCKETS = None
+    if originals:
+        socket.getaddrinfo = originals["getaddrinfo"]
+        socket.gethostbyname = originals["gethostbyname"]
+        socket.socket.connect = originals["connect"]
+        socket.create_connection = originals["create_connection"]
+    state = _STATE
+    _STATE = None
+    if state is not None and state.directory.exists():
+        discard(state.directory)
 
 
 def discard(directory: Path) -> bool:
@@ -133,6 +153,7 @@ def _replace_environment(state: IsolationState) -> None:
     os.environ["CORS_ORIGINS"] = "http://localhost:3000,http://testserver"
     os.environ["APPROVAL_TTL_HOURS"] = "24"
     os.environ["EXECUTION_CLAIM_TIMEOUT_SECONDS"] = "120"
+    os.environ["REQUEST_LIMIT_PROFILE"] = "test"
 
 
 def _install_guard(state: IsolationState) -> None:
@@ -143,10 +164,17 @@ def _install_guard(state: IsolationState) -> None:
     """
     if getattr(socket.getaddrinfo, "_agentshield_benchmark_guard", False):
         return
+    global _ORIGINAL_SOCKETS
     original_getaddrinfo = socket.getaddrinfo
     original_gethostbyname = socket.gethostbyname
     original_connect = socket.socket.connect
     original_create_connection = socket.create_connection
+    _ORIGINAL_SOCKETS = {
+        "getaddrinfo": original_getaddrinfo,
+        "gethostbyname": original_gethostbyname,
+        "connect": original_connect,
+        "create_connection": original_create_connection,
+    }
     guard_lock = threading.Lock()
 
     def guarded_getaddrinfo(host, port, *args, **kwargs):

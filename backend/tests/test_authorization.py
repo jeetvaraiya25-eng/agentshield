@@ -256,7 +256,14 @@ def test_login_replaces_only_that_users_sessions():
 def test_samesite_none_requires_secure_cookies(monkeypatch):
     with pytest.raises(ValidationError):
         Settings(cookie_samesite="none", environment="development")
-    configured = Settings(cookie_samesite="none", environment="production")
+    monkeypatch.delenv("REQUEST_LIMIT_PROFILE", raising=False)
+    configured = Settings(
+        cookie_samesite="none",
+        environment="production",
+        api_key_pepper="p" * 40,
+        database_url="postgresql+psycopg://app:fictional@db.example.invalid:5432/postgres?sslmode=verify-full",
+        cors_origins="https://app.example.invalid",
+    )
     assert configured.cookie_samesite == "none"
 
     monkeypatch.setattr(settings, "cookie_samesite", "none")

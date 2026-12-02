@@ -13,7 +13,7 @@ class PolicyCreate(BaseModel):
 
     agent_id: UUID
     name: str = Field(min_length=1, max_length=120)
-    description: str = ""
+    description: str = Field(default="", max_length=2048)
     tool: str | None = Field(default=None, max_length=80)
     action: str | None = Field(default=None, max_length=80)
     effect: Decision

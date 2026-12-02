@@ -65,7 +65,8 @@ Messages are fixed. They do not include response bodies, request payloads, or th
 - `InconsistentState` means the stored fields do not form a state the SDK will execute.
 - `ExecutionInProgress` and `ExecutionAlreadyFinished` are observations. They are not new execute responses.
 - `ExecutionConflict`, `SimulatorFailed`, and `UnknownOutcome` come from the execute response.
-- `UncertainSubmission` and `UncertainExecution` mean the POST may have reached the backend. The SDK does not send it again. An unexpected status or a lost response is not proof that nothing happened.
+- `UncertainSubmission` and `UncertainExecution` mean the POST may have reached the backend. The SDK does not send it again. An unexpected status, an HTTP 429, or a lost response is not proof that nothing happened. The application uses the detail `Too many requests. Try again later.` when it refuses a request before changing an action. An intermediary can copy that detail, so `submit()` and `execute()` still report uncertainty.
+- `RateLimited` is only a status read that received HTTP 429 with that same detail. It names the status. It does not prove the response's origin and it does not describe an execution.
 - `NetworkTimeout` means the connection was not completed, or a status read timed out.
 - `MalformedResponse` means a read did not match the contract.
 - `UnexpectedResponse` is used for a read outside the contract, not for an ambiguous POST.
