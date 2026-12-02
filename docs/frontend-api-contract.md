@@ -451,3 +451,7 @@ Keep these four ideas separate in the interface:
 - Execution (`execution_status`): `not_started`, `executing`, `succeeded`, `failed`, `prevented`, `unknown`.
 
 `ALLOW` does not mean executed. `approved` does not mean executed. An expired pending approval is not actionable. Every current tool execution is simulated.
+
+## Benchmark page
+
+The benchmark page uses a static JSON snapshot. There is no benchmark HTTP route, and the page must not write `BenchmarkResult`. The field definitions, display rules, and example snapshot are in [the benchmark frontend contract](benchmark-frontend-contract.md). Keep SQLite and PostgreSQL measurements separate. A zero duplicate-execution violation count is a desirable result. A missing measurement is unavailable, not zero. Show historical PostgreSQL performance failures apart from the security metrics. Quote overhead in milliseconds.

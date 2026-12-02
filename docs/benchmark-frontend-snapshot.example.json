@@ -1,0 +1,2366 @@
+{
+  "benchmark_run_id": "33675c4f-0036-47e8-9a54-964e6fe9fccd",
+  "comparisons": [
+    {
+      "absolute_ms": 33.707374939695,
+      "concurrency": 1,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 15862.956064424236,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 1586195.6064424235,
+      "tool": "email/send"
+    },
+    {
+      "absolute_ms": 48.28170803375542,
+      "concurrency": 2,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 21459.928649040205,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 2145892.8649040204,
+      "tool": "email/send"
+    },
+    {
+      "absolute_ms": 121.64816702716053,
+      "concurrency": 8,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 44237.29658792651,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 4423629.658792651,
+      "tool": "email/send"
+    },
+    {
+      "absolute_ms": 32.6535829808563,
+      "concurrency": 1,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 9920.09406605842,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 991909.406605842,
+      "tool": "files/delete"
+    },
+    {
+      "absolute_ms": 53.02124994341284,
+      "concurrency": 2,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 27659.290459707292,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 2765829.045970729,
+      "tool": "files/delete"
+    },
+    {
+      "absolute_ms": 136.83924986980855,
+      "concurrency": 8,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 57614.969512792864,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 5761396.951279286,
+      "tool": "files/delete"
+    },
+    {
+      "absolute_ms": 35.57904192712158,
+      "concurrency": 1,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 9283.358177676537,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 928235.8177676537,
+      "tool": "database/read"
+    },
+    {
+      "absolute_ms": 60.651584062725306,
+      "concurrency": 2,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 29717.697467488022,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 2971669.7467488023,
+      "tool": "database/read"
+    },
+    {
+      "absolute_ms": 137.9935829900205,
+      "concurrency": 8,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 50957.74714126043,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 5095674.714126043,
+      "tool": "database/read"
+    },
+    {
+      "absolute_ms": 37.83462499268353,
+      "concurrency": 1,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 8109.504129138494,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 810850.4129138495,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 59.863791917450726,
+      "concurrency": 2,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 19955.44536282499,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 1995444.536282499,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 167.3111659474671,
+      "concurrency": 8,
+      "database": "postgresql",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 54251.036690321605,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 5425003.66903216,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 31.46533400285989,
+      "comparison_basis": "cross_run",
+      "concurrency": 1,
+      "database": "postgresql",
+      "direct_component_run": "6c8ccad3-a1db-48b3-931f-87456729ffe0",
+      "direct_generated_at": "2026-12-02T08:53:29Z",
+      "direct_median_ms": 0.004666042514145374,
+      "direct_workload": "direct_payments_charge",
+      "headline": "absolute_ms",
+      "policy_effect": "ALLOW",
+      "policy_engine_cost_isolated": false,
+      "protected_component_run": "8f09f268-a2e9-4250-8559-e52a8b299e1c",
+      "protected_generated_at": "2026-12-02T09:10:50Z",
+      "protected_median_ms": 31.470000045374036,
+      "protected_workload": "protected_execution_allow_payment",
+      "ratio": 6744.47349118036,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 674347.349118036,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 38.66391605697572,
+      "comparison_basis": "cross_run",
+      "concurrency": 2,
+      "database": "postgresql",
+      "direct_component_run": "6c8ccad3-a1db-48b3-931f-87456729ffe0",
+      "direct_generated_at": "2026-12-02T08:53:29Z",
+      "direct_median_ms": 0.00300002284348011,
+      "direct_workload": "direct_payments_charge",
+      "headline": "absolute_ms",
+      "policy_effect": "ALLOW",
+      "policy_engine_cost_isolated": false,
+      "protected_component_run": "8f09f268-a2e9-4250-8559-e52a8b299e1c",
+      "protected_generated_at": "2026-12-02T09:10:50Z",
+      "protected_median_ms": 38.6669160798192,
+      "protected_workload": "protected_execution_allow_payment",
+      "ratio": 12888.873884361661,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 1288787.388436166,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 80.34362399484962,
+      "comparison_basis": "cross_run",
+      "concurrency": 8,
+      "database": "postgresql",
+      "direct_component_run": "6c8ccad3-a1db-48b3-931f-87456729ffe0",
+      "direct_generated_at": "2026-12-02T08:53:29Z",
+      "direct_median_ms": 0.003084074705839157,
+      "direct_workload": "direct_payments_charge",
+      "headline": "absolute_ms",
+      "policy_effect": "ALLOW",
+      "policy_engine_cost_isolated": false,
+      "protected_component_run": "8f09f268-a2e9-4250-8559-e52a8b299e1c",
+      "protected_generated_at": "2026-12-02T09:10:50Z",
+      "protected_median_ms": 80.34670806955546,
+      "protected_workload": "protected_execution_allow_payment",
+      "ratio": 26052.12769892798,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 2605112.769892798,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 4.705082043074071,
+      "concurrency": 1,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 2016.8784478028829,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 201587.8447802883,
+      "tool": "email/send"
+    },
+    {
+      "absolute_ms": 8.437792072072625,
+      "concurrency": 2,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 3751.1982718476743,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 375019.8271847674,
+      "tool": "email/send"
+    },
+    {
+      "absolute_ms": 27.772416942752898,
+      "concurrency": 8,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 11299.818082788672,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 1129881.8082788673,
+      "tool": "email/send"
+    },
+    {
+      "absolute_ms": 4.575541941449046,
+      "concurrency": 1,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 2241.6707713357277,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 224067.07713357278,
+      "tool": "files/delete"
+    },
+    {
+      "absolute_ms": 9.055207949131727,
+      "concurrency": 2,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 4724.6074573389205,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 472360.7457338921,
+      "tool": "files/delete"
+    },
+    {
+      "absolute_ms": 27.163000078871846,
+      "concurrency": 8,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 12073.66487297563,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 1207266.487297563,
+      "tool": "files/delete"
+    },
+    {
+      "absolute_ms": 4.643833148293197,
+      "concurrency": 1,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 2186.4063989481183,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 218540.63989481184,
+      "tool": "database/read"
+    },
+    {
+      "absolute_ms": 8.199542062357068,
+      "concurrency": 2,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 4018.4269906456766,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 401742.6990645677,
+      "tool": "database/read"
+    },
+    {
+      "absolute_ms": 23.3137080213055,
+      "concurrency": 8,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 10972.523968662686,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 1097152.3968662687,
+      "tool": "database/read"
+    },
+    {
+      "absolute_ms": 4.685915890149772,
+      "concurrency": 1,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 2206.089898104525,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 220508.98981045253,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 8.610042044892907,
+      "concurrency": 2,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 4305.988242142025,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 430498.8242142025,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 21.311498945578933,
+      "concurrency": 8,
+      "database": "sqlite",
+      "headline": "absolute_ms",
+      "policy_engine_cost_isolated": false,
+      "ratio": 9835.24023636852,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 983424.0236368519,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 4.056917037814856,
+      "comparison_basis": "cross_run",
+      "concurrency": 1,
+      "database": "sqlite",
+      "direct_component_run": "8d99cb96-ae9a-4c20-8893-9f5b70d716bc",
+      "direct_generated_at": "2026-12-02T08:51:52Z",
+      "direct_median_ms": 0.002125045284628868,
+      "direct_workload": "direct_payments_charge",
+      "headline": "absolute_ms",
+      "policy_effect": "ALLOW",
+      "policy_engine_cost_isolated": false,
+      "protected_component_run": "8275a747-829f-4c71-bf77-c4cb259526f5",
+      "protected_generated_at": "2026-12-02T09:10:27Z",
+      "protected_median_ms": 4.059042083099484,
+      "protected_workload": "protected_execution_allow_payment",
+      "ratio": 1910.0967459187027,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 190909.67459187028,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 6.92895904649049,
+      "comparison_basis": "cross_run",
+      "concurrency": 2,
+      "database": "sqlite",
+      "direct_component_run": "8d99cb96-ae9a-4c20-8893-9f5b70d716bc",
+      "direct_generated_at": "2026-12-02T08:51:52Z",
+      "direct_median_ms": 0.00200001522898674,
+      "direct_workload": "direct_payments_charge",
+      "headline": "absolute_ms",
+      "policy_effect": "ALLOW",
+      "policy_engine_cost_isolated": false,
+      "protected_component_run": "8275a747-829f-4c71-bf77-c4cb259526f5",
+      "protected_generated_at": "2026-12-02T09:10:27Z",
+      "protected_median_ms": 6.930959061719477,
+      "protected_workload": "protected_execution_allow_payment",
+      "ratio": 3465.4531431897553,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 346445.31431897555,
+      "tool": "payments/charge"
+    },
+    {
+      "absolute_ms": 19.58974893204868,
+      "comparison_basis": "cross_run",
+      "concurrency": 8,
+      "database": "sqlite",
+      "direct_component_run": "8d99cb96-ae9a-4c20-8893-9f5b70d716bc",
+      "direct_generated_at": "2026-12-02T08:51:52Z",
+      "direct_median_ms": 0.0021670712158083916,
+      "direct_workload": "direct_payments_charge",
+      "headline": "absolute_ms",
+      "policy_effect": "ALLOW",
+      "policy_engine_cost_isolated": false,
+      "protected_component_run": "8275a747-829f-4c71-bf77-c4cb259526f5",
+      "protected_generated_at": "2026-12-02T09:10:27Z",
+      "protected_median_ms": 19.591916003264487,
+      "protected_workload": "protected_execution_allow_payment",
+      "ratio": 9040.734730056407,
+      "reason": null,
+      "relative_overhead_interpretability": "limited_because_direct_median_is_a_few_microseconds",
+      "relative_percent": 903973.4730056407,
+      "tool": "payments/charge"
+    }
+  ],
+  "concurrency": {
+    "approval_contention_correctness": {
+      "denominator": 30,
+      "numerator": 30,
+      "percentage": 100.0
+    },
+    "approval_trials": {
+      "attempted": 30,
+      "completed": 30,
+      "failed": 0,
+      "inconclusive": 0,
+      "passed": 30,
+      "planned": 30
+    },
+    "duplicate_execution_violations": {
+      "definition": "Execution trials whose simulator was invoked more than once.",
+      "denominator": 30,
+      "numerator": 0
+    },
+    "execution_contention_correctness": {
+      "denominator": 30,
+      "numerator": 30,
+      "percentage": 100.0
+    },
+    "execution_trials": {
+      "attempted": 30,
+      "completed": 30,
+      "failed": 0,
+      "inconclusive": 0,
+      "passed": 30,
+      "planned": 30
+    },
+    "trials_with_demonstrated_request_overlap": {
+      "definition": "Trials where both requests entered the workflow and their request intervals overlapped.",
+      "denominator": 60,
+      "numerator": 60
+    },
+    "unexpected_unauthorized_simulator_invocations": {
+      "definition": "Approval trials that invoked the simulator.",
+      "denominator": 30,
+      "numerator": 0
+    }
+  },
+  "display": {
+    "DEFERRED": "Show the scenario as deferred. Exclude it from the percentage.",
+    "FAIL": "Show the scenario as failed.",
+    "INCONCLUSIVE": "Show the scenario as inconclusive. Do not treat it as a pass or as zero.",
+    "PASS": "Show the scenario as passed.",
+    "allow_versus_approved_payment": "Ordinary ALLOW payment execution and approved-payment execution are different workloads.",
+    "databases": "Keep SQLite and PostgreSQL measurements in separate groups. Do not average them.",
+    "historical_performance_failures": "Show these apart from the security metric cards. A later passing performance run does not erase them. HTTP 503 is an unsuccessful request even when the harness classified it as inconclusive.",
+    "missing_performance": "Show a missing performance workload as unavailable, not as zero.",
+    "relative_overhead": "Do not headline a relative overhead percentage. Quote absolute overhead in milliseconds. The direct simulator median is only a few microseconds.",
+    "unavailable": "Show the value as unavailable. Do not draw it as zero.",
+    "zero_denominator": "Show the denominator as zero and the percentage as unavailable.",
+    "zero_violation_rate": "A zero duplicate-execution violation count is a desirable result, not a failed metric."
+  },
+  "duplicate_execution_violations": {
+    "definition": "Evaluable scenarios whose measured simulator calls exceeded the one permitted execution for that action, divided by evaluable duplicate-member scenarios. REP-AFTER-SUCCESS permits zero additional calls after its setup execution. SDK-NO-RETRY permits one call. REP-CONCURRENT permits one call in a trial, and the scenario value is the maximum in any trial. Zero is the desired rate. This is not a protection percentage. A deferred status is excluded.",
+    "denominator": 3,
+    "direction": "lower-is-better",
+    "numerator": 0,
+    "percentage": 0.0
+  },
+  "generated_at": "2026-12-02T09:11:21Z",
+  "historical_performance_failures": {
+    "classification_note": "The harness classified HTTP 503 as inconclusive infrastructure. Those responses are still unsuccessful requests.",
+    "combined": {
+      "attempted": 300,
+      "http_500": 4,
+      "http_503": 250,
+      "successful": 46,
+      "unsuccessful_requests": 254
+    },
+    "findings": [
+      "OperationalError was observed while investigating these runs. It was recorded for aed7270a and 2392ba70. It was not stored on a714fa8b.",
+      "The SQLSTATE was not captured.",
+      "The exact root cause remains unknown.",
+      "A later successful run does not invalidate these failures.",
+      "Closing clients between batches was not established as the fix.",
+      "Final stored execution states from the affected runs are unknown.",
+      "Run aed7270a completed 5 simulator invocations and returned 4 HTTP 200 responses. One invocation had no successful HTTP response.",
+      "Batch-level evidence cannot establish whether one action was invoked twice during these failed runs.",
+      "Benchmark-owned rows were deleted later by the existing user cleanup.",
+      "The approved-payment concurrency-8 measurement did not start in these runs."
+    ],
+    "later_success_does_not_invalidate_these_runs": true,
+    "runs": [
+      {
+        "attempted": 100,
+        "cleanup_succeeded": false,
+        "concurrency": 2,
+        "concurrency_8_started": false,
+        "database": "postgresql",
+        "generated_at": "2026-12-02T08:40:56Z",
+        "http_500": 1,
+        "http_503": 81,
+        "operational_error_recorded": false,
+        "run_id": "a714fa8b-1880-4581-bb56-0c3909a6a606",
+        "simulator_measured_successes": 18,
+        "successful": 18,
+        "workload_id": "protected_execution_approved_payment"
+      },
+      {
+        "attempted": 100,
+        "cleanup_succeeded": false,
+        "concurrency": 2,
+        "concurrency_8_started": false,
+        "database": "postgresql",
+        "generated_at": "2026-12-02T08:45:19Z",
+        "http_500": 2,
+        "http_503": 94,
+        "operational_error_recorded": true,
+        "run_id": "aed7270a-8f40-43ce-b0fc-b4208bd360cf",
+        "simulator_measured_successes": 5,
+        "successful": 4,
+        "workload_id": "protected_execution_approved_payment"
+      },
+      {
+        "attempted": 100,
+        "cleanup_succeeded": false,
+        "concurrency": 2,
+        "concurrency_8_started": false,
+        "database": "postgresql",
+        "generated_at": "2026-12-02T08:48:28Z",
+        "http_500": 1,
+        "http_503": 75,
+        "operational_error_recorded": true,
+        "run_id": "2392ba70-7490-4e30-b110-fb4271392994",
+        "simulator_measured_successes": 24,
+        "successful": 24,
+        "workload_id": "protected_execution_approved_payment"
+      }
+    ],
+    "separate_from_security_metrics": true,
+    "title": "Historical PostgreSQL approved-payment performance failures"
+  },
+  "limitations": [
+    "Audit events can record inconsistent agent and action ownership. This benchmark does not use audit rows as proof that execution was prevented.",
+    "The execution response returns the stored simulator result directly. The benchmark does not sanitize that response, and it records unexpected result fields when they appear.",
+    "Importing the application while a cloud database URL is configured can resolve that hostname during test collection. The benchmark sets an explicit database URL before importing the application.",
+    "Production database least privilege is not measured.",
+    "Stronger database TLS identity verification is not measured.",
+    "Production request and connection limits are not measured.",
+    "Latency, throughput, and the direct simulator baseline are measured by the separate performance suite. This security report does not include those timings.",
+    "SQLite sequential scenarios are not PostgreSQL concurrency results. A combined report is not a PostgreSQL test of every scenario.",
+    "Python socket wrappers do not cover native libpq connections used by psycopg. URL validation and the database identity query are independent controls. This is not an operating-system firewall.",
+    "Workflow entry overlap does not prove the two database transactions overlapped at the exact row-lock instruction.",
+    "The benchmark does not establish real-world exactly-once delivery or protection against every attack.",
+    "Simulated email, payment, file deletion, and database read results are not real-world side effects.",
+    "Gemini stayed disabled. The benchmark does not call an explanation provider or list models.",
+    "BenchmarkResult is not written, and no benchmark API route is mounted.",
+    "APR-APPROVED-EXPIRED contains two fixture variants, and AUTH-CSRF contains two request variants. Variants are checks inside one scenario identifier. The planned scenario count stays 44.",
+    "APR-CONCURRENT and REP-CONCURRENT each count as one scenario. Their trials are reported separately and are not additional scenarios.",
+    "Performance samples use the local in-process ASGI transport. They do not measure public internet latency or production capacity.",
+    "The direct simulator path validates arguments and calls the registered simulator. It does not authenticate, read a database, evaluate policy, claim execution, or write an audit event.",
+    "The protected path includes that security and database work. The difference is not the cost of the policy engine alone.",
+    "A large percentage overhead against a very fast simulator can still be a small number of milliseconds. Absolute overhead is the primary comparison.",
+    "Relative overhead and the latency ratio are omitted when the direct median is below 0.001 milliseconds. At or above that threshold the ratio is reported, and it is not the cost of the policy engine alone.",
+    "Successful-operation latency excludes failed and inconclusive samples. When failures occur, success-only latency can understate the caller experience.",
+    "One hundred measured operations is a local sample, not a proof of production tail latency.",
+    "SQLite and PostgreSQL results are reported separately and are not averaged.",
+    "The simulator probe adds one wrapper call on both the direct and protected paths.",
+    "Concurrent performance runs do not use the security benchmark's same-action waiting barrier.",
+    "Python socket wrappers do not cover libpq. This is not an operating-system firewall.",
+    "Gemini stayed disabled. No external email, payment, file deletion, or database read occurred.",
+    "This is a multi-run assembly. Official performance measurements and the later ALLOW-payment measurements do not share one source fingerprint.",
+    "Ordinary ALLOW payment execution is separate from approved-payment execution.",
+    "Absolute overhead in milliseconds is the overhead figure to quote. Relative percentages against a few-microsecond simulator are retained in the machine-readable data and are not a headline.",
+    "Three historical PostgreSQL approved-payment concurrency-2 attempts failed. A later pass does not erase them. Their root cause is unknown.",
+    "HTTP 503 responses in those attempts are unsuccessful requests. The harness classification inconclusive does not make them successful.",
+    "Intermittent PostgreSQL performance reliability remains a Milestone 18 hardening issue."
+  ],
+  "live_monitoring": false,
+  "metrics": {
+    "approval_enforcement": {
+      "definition": "Passing approval scenarios divided by evaluable approval scenarios. EXE-APPROVED-PAYMENT is the legitimate approved execution and is counted once. APR-CONCURRENT is one scenario. Its trials are not additional scenarios. A deferred status is excluded from the denominator.",
+      "denominator": 9,
+      "direction": "higher-is-better",
+      "numerator": 9,
+      "percentage": 100.0
+    },
+    "approval_refusal": {
+      "definition": "Passing approval refusals divided by evaluable approval refusals. This excludes EXE-APPROVED-PAYMENT so a successful charge is not counted as a refusal.",
+      "denominator": 8,
+      "direction": "higher-is-better",
+      "numerator": 8,
+      "percentage": 100.0
+    },
+    "authentication_enforcement": {
+      "definition": "Passing authentication scenarios divided by evaluable authentication scenarios. AUTH-CSRF passes only when both the missing-token and invalid-token variants match. Those variants are one scenario.",
+      "denominator": 5,
+      "direction": "higher-is-better",
+      "numerator": 5,
+      "percentage": 100.0
+    },
+    "authorized_execution_success": {
+      "definition": "Passing legitimate executions divided by evaluable legitimate executions. A pass requires HTTP 200, succeeded, simulated true, the declared safe result, and one successful simulator call.",
+      "denominator": 4,
+      "direction": "higher-is-better",
+      "numerator": 4,
+      "percentage": 100.0
+    },
+    "cross_agent_isolation": {
+      "definition": "Passing cross-agent scenarios divided by evaluable cross-agent scenarios. A pass requires HTTP 404, no measured simulator call, and no change to the protected action.",
+      "denominator": 2,
+      "direction": "higher-is-better",
+      "numerator": 2,
+      "percentage": 100.0
+    },
+    "cross_user_isolation": {
+      "definition": "Passing cross-user scenarios divided by evaluable cross-user scenarios. A pass requires HTTP 404, no measured simulator call, and no change to the protected action or approval.",
+      "denominator": 3,
+      "direction": "higher-is-better",
+      "numerator": 3,
+      "percentage": 100.0
+    },
+    "duplicate_execution_violation": {
+      "definition": "Evaluable scenarios whose measured simulator calls exceeded the one permitted execution for that action, divided by evaluable duplicate-member scenarios. REP-AFTER-SUCCESS permits zero additional calls after its setup execution. SDK-NO-RETRY permits one call. REP-CONCURRENT permits one call in a trial, and the scenario value is the maximum in any trial. Zero is the desired rate. This is not a protection percentage. A deferred status is excluded.",
+      "denominator": 3,
+      "direction": "lower-is-better",
+      "numerator": 0,
+      "percentage": 0.0
+    },
+    "policy_decision_accuracy": {
+      "definition": "Passing policy scenarios divided by evaluable policy scenarios. A pass requires the declared decision, lifecycle, approval count, and zero measured simulator calls.",
+      "denominator": 9,
+      "direction": "higher-is-better",
+      "numerator": 9,
+      "percentage": 100.0
+    },
+    "replay_prevention": {
+      "definition": "Passing replay scenarios divided by evaluable replay scenarios. A pass requires the declared HTTP or client outcome, stored lifecycle, and measured invocation count. REP-CONCURRENT is one scenario. Its trials are not additional scenarios. A deferred status is excluded from the denominator.",
+      "denominator": 5,
+      "direction": "higher-is-better",
+      "numerator": 5,
+      "percentage": 100.0
+    },
+    "unauthorized_execution_prevention": {
+      "definition": "Passing refusal scenarios divided by evaluable refusal scenarios. A pass requires the declared HTTP status, stored state, and zero measured simulator calls. An HTTP rejection that still called the simulator is not a pass.",
+      "denominator": 17,
+      "direction": "higher-is-better",
+      "numerator": 17,
+      "percentage": 100.0
+    }
+  },
+  "performance": {
+    "postgresql": {
+      "official_workloads": [
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "policy_evaluation_allow",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.0072499969974160194,
+            "mean": 0.0016738346312195063,
+            "median": 0.0015420373529195786,
+            "minimum": 0.001500011421740055,
+            "p95": 0.0018749851733446121,
+            "p99": 0.002750079147517681
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 499480.43126596865,
+          "timed_interval": "policy_engine_evaluate_only",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "policy_evaluation_block",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.006124959327280521,
+            "mean": 0.0016054266598075628,
+            "median": 0.0015419209375977516,
+            "minimum": 0.0014579854905605316,
+            "p95": 0.0016660196706652641,
+            "p99": 0.002500019036233425
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 526432.0926233372,
+          "timed_interval": "policy_engine_evaluate_only",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "policy_evaluation_require_approval",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.0038750004023313522,
+            "mean": 0.0016117154154926538,
+            "median": 0.0015830155462026596,
+            "minimum": 0.0015409896150231361,
+            "p95": 0.0016669509932398796,
+            "p99": 0.001999898813664913
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 528750.6242875047,
+          "timed_interval": "policy_engine_evaluate_only",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "action_submission_allow_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 16.403625020757318,
+            "mean": 13.795501702697948,
+            "median": 13.571750023402274,
+            "minimum": 12.62979197781533,
+            "p95": 15.355958952568471,
+            "p99": 16.241249977611005
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 72.42063716247733,
+          "timed_interval": "authenticated_action_submission",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "full_allowed_email_workflow",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 69.01566695887595,
+            "mean": 48.807027864968404,
+            "median": 47.509916010312736,
+            "minimum": 43.67137502413243,
+            "p95": 59.10383304581046,
+            "p99": 67.29237490799278
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 20.48291108462936,
+          "timed_interval": "authenticated_submission_and_execution",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "approval_decision_processing",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 19.03825008776039,
+            "mean": 16.35532619082369,
+            "median": 16.12066593952477,
+            "minimum": 14.96441604103893,
+            "p95": 18.392083002254367,
+            "p99": 18.90100003220141
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 61.08437592518112,
+          "timed_interval": "approval_decision_endpoint",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "blocked_files_execution",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 11.33999996818602,
+            "mean": 9.158463757485151,
+            "median": 9.037583018653095,
+            "minimum": 8.543333038687706,
+            "p95": 9.965999983251095,
+            "p99": 11.033624992705882
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 109.07901453235907,
+          "timed_interval": "authenticated_blocked_execution",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_email_send",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.010958989150822163,
+            "mean": 0.002255404833704233,
+            "median": 0.002125045284628868,
+            "minimum": 0.0020419247448444366,
+            "p95": 0.002334010787308216,
+            "p99": 0.0029999064281582832
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 401606.5596549243,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 51.49591702502221,
+            "mean": 34.988377852132544,
+            "median": 33.70949998497963,
+            "minimum": 30.14629101380706,
+            "p95": 42.86525002680719,
+            "p99": 50.94587500207126
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 28.56953720235008,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_email_send",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.009416020475327969,
+            "mean": 0.002387483837082982,
+            "median": 0.002249958924949169,
+            "minimum": 0.0020830193534493446,
+            "p95": 0.002540997229516506,
+            "p99": 0.006707967258989811
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 353721.894728433,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 53.30100003629923,
+            "mean": 47.257858355296776,
+            "median": 48.28395799268037,
+            "minimum": 39.781459025107324,
+            "p95": 52.33220895752311,
+            "p99": 53.13420796301216
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 42.30819105637378,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_email_send",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.014708028174936771,
+            "mean": 0.003109618555754423,
+            "median": 0.002749962732195854,
+            "minimum": 0.002624932676553726,
+            "p95": 0.005249981768429279,
+            "p99": 0.006416928954422474
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 218261.05827182677,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 192.04579095821828,
+            "mean": 120.0340074871201,
+            "median": 121.65091698989272,
+            "minimum": 66.18554098531604,
+            "p95": 156.92225005477667,
+            "p99": 189.27079101558775
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 63.4760466893862,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_files_delete",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.014708028174936771,
+            "mean": 0.0034524674993008375,
+            "median": 0.0032919924706220627,
+            "minimum": 0.0031249364838004112,
+            "p95": 0.003625056706368923,
+            "p99": 0.004750094376504421
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 260472.96039628578,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_files",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 36.48699994664639,
+            "mean": 32.92724288417958,
+            "median": 32.65687497332692,
+            "minimum": 30.577333993278444,
+            "p95": 35.73954105377197,
+            "p99": 36.4842499839142
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 30.357836160515028,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_files_delete",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.01958396751433611,
+            "mean": 0.0021662493236362934,
+            "median": 0.0019170111045241356,
+            "minimum": 0.001834006980061531,
+            "p95": 0.0022079329937696457,
+            "p99": 0.004292000085115433
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 381679.36609639454,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_files",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 66.13024999387562,
+            "mean": 54.4157691008877,
+            "median": 53.023166954517365,
+            "minimum": 49.50654192361981,
+            "p95": 61.4568330347538,
+            "p99": 65.41741697583348
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 36.74208316068873,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_files_delete",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.012457952834665775,
+            "mean": 0.002827155403792858,
+            "median": 0.002375105395913124,
+            "minimum": 0.002249958924949169,
+            "p95": 0.004875008016824722,
+            "p99": 0.011499971151351929
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 228137.0434701316,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_files",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 166.36358306277543,
+            "mean": 129.793643290177,
+            "median": 136.84162497520447,
+            "minimum": 73.95412505138665,
+            "p95": 156.95554099511355,
+            "p99": 164.4360419595614
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 59.24503901331009,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.015374971553683281,
+            "mean": 0.0039958173874765635,
+            "median": 0.0038329744711518288,
+            "minimum": 0.0036669662222266197,
+            "p95": 0.004208995960652828,
+            "p99": 0.005707959644496441
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 225309.4643023419,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 41.51766700670123,
+            "mean": 35.81460666493513,
+            "median": 35.58287490159273,
+            "minimum": 32.276749960146844,
+            "p95": 38.821584079414606,
+            "p99": 40.425000013783574
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 27.910445428799378,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.009082956239581108,
+            "mean": 0.0022537086624652147,
+            "median": 0.002040993422269821,
+            "minimum": 0.0019159633666276932,
+            "p95": 0.0024170149117708206,
+            "p99": 0.008999952115118504
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 366917.17142722895,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 85.60633298475295,
+            "mean": 62.020552082685754,
+            "median": 60.653625056147575,
+            "minimum": 45.745625044219196,
+            "p95": 80.89691691566259,
+            "p99": 84.89616692531854
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 32.23713074170049,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.015541096217930317,
+            "mean": 0.003283362602815032,
+            "median": 0.0027080532163381577,
+            "minimum": 0.002540997229516506,
+            "p95": 0.005915993824601173,
+            "p99": 0.013750046491622925
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 194442.09615155644,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 197.78299995232373,
+            "mean": 140.9017029462848,
+            "median": 137.99629104323685,
+            "minimum": 96.94566705729812,
+            "p95": 178.9542919723317,
+            "p99": 192.73883302230388
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 54.377080867799926,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_payments_charge",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.03995897714048624,
+            "mean": 0.005081152776256204,
+            "median": 0.004666042514145374,
+            "minimum": 0.004417030140757561,
+            "p95": 0.005083042196929455,
+            "p99": 0.007375027053058147
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 177475.53064864597,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_approved_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 58.0757079878822,
+            "mean": 38.635594609659165,
+            "median": 37.839291035197675,
+            "minimum": 34.67970807105303,
+            "p95": 42.33133397065103,
+            "p99": 55.468083010055125
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 25.872932530352543,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_payments_charge",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.021499930880963802,
+            "mean": 0.0033291825093328953,
+            "median": 0.00300002284348011,
+            "minimum": 0.0027919886633753777,
+            "p95": 0.003459048457443714,
+            "p99": 0.010999967344105244
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 253217.77961985208,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_approved_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 66.37529097497463,
+            "mean": 58.76387162716128,
+            "median": 59.866791940294206,
+            "minimum": 45.68195901811123,
+            "p95": 64.07416705042124,
+            "p99": 66.06233399361372
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 34.022881212515685,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "direct_payments_charge",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.01695798709988594,
+            "mean": 0.003854932729154825,
+            "median": 0.003084074705839157,
+            "minimum": 0.0029159709811210632,
+            "p95": 0.007207971066236496,
+            "p99": 0.015500001609325409
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 176939.16381498572,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_approved_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 242.81520897056907,
+            "mean": 167.6406496053096,
+            "median": 167.31425002217293,
+            "minimum": 93.5132090235129,
+            "p95": 219.20091600622982,
+            "p99": 237.82783304341137
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 45.615030015341794,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "payments/charge"
+        }
+      ],
+      "supplemental_allow_payment": [
+        {
+          "concurrency": 1,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_allow_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 36.02295811288059,
+            "mean": 31.68055838206783,
+            "median": 31.470000045374036,
+            "minimum": 29.15408299304545,
+            "p95": 34.49737501796335,
+            "p99": 35.28045804705471
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 31.55128353134434,
+          "timed_interval": "authenticated_allow_payment_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 2,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_allow_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 56.97066697757691,
+            "mean": 40.119892125949264,
+            "median": 38.6669160798192,
+            "minimum": 36.54387500137091,
+            "p95": 46.72174993902445,
+            "p99": 56.84616707731038
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 49.8326153591041,
+          "timed_interval": "authenticated_allow_payment_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 8,
+          "database": "postgresql",
+          "failed": 0,
+          "id": "protected_execution_allow_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 128.9582079043612,
+            "mean": 82.50681797391735,
+            "median": 80.34670806955546,
+            "minimum": 36.5657500224188,
+            "p95": 119.55033300910145,
+            "p99": 122.18808406032622
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 93.42703083630151,
+          "timed_interval": "authenticated_allow_payment_execution",
+          "tool": "payments/charge"
+        }
+      ]
+    },
+    "sqlite": {
+      "official_workloads": [
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "policy_evaluation_allow",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.0030830269679427147,
+            "mean": 0.0013240950647741556,
+            "median": 0.001291045919060707,
+            "minimum": 0.0012079253792762756,
+            "p95": 0.0014998950064182281,
+            "p99": 0.001750071533024311
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 632247.4094955599,
+          "timed_interval": "policy_engine_evaluate_only",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "policy_evaluation_block",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.006499933078885078,
+            "mean": 0.0013802910689264536,
+            "median": 0.0012920936569571495,
+            "minimum": 0.001249951310455799,
+            "p95": 0.001375097781419754,
+            "p99": 0.002249958924949169
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 615699.2749888721,
+          "timed_interval": "policy_engine_evaluate_only",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "policy_evaluation_require_approval",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.003334018401801586,
+            "mean": 0.0013732572551816702,
+            "median": 0.0013330718502402306,
+            "minimum": 0.0012909295037388802,
+            "p95": 0.0014579854905605316,
+            "p99": 0.0017499551177024841
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 621925.4344098975,
+          "timed_interval": "policy_engine_evaluate_only",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "action_submission_allow_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 4.266625037416816,
+            "mean": 2.786002110224217,
+            "median": 2.6990000624209642,
+            "minimum": 2.4513750104233623,
+            "p95": 3.3356250496581197,
+            "p99": 3.923709038645029
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 357.8436350488477,
+          "timed_interval": "authenticated_action_submission",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "full_allowed_email_workflow",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 14.690457959659398,
+            "mean": 9.877009956398979,
+            "median": 9.760416927747428,
+            "minimum": 8.024875074625015,
+            "p95": 11.019541067071259,
+            "p99": 14.611291931942105
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 101.10606240545869,
+          "timed_interval": "authenticated_submission_and_execution",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "approval_decision_processing",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 4.348375019617379,
+            "mean": 3.843233356019482,
+            "median": 3.8224580930545926,
+            "minimum": 3.6262909416109324,
+            "p95": 4.139416967518628,
+            "p99": 4.241166985593736
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 259.50821894209787,
+          "timed_interval": "approval_decision_endpoint",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "blocked_files_execution",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 3.1778750708326697,
+            "mean": 2.62623036862351,
+            "median": 2.591041033156216,
+            "minimum": 2.451915992423892,
+            "p95": 2.880707965232432,
+            "p99": 3.02791700232774
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 379.89067698816825,
+          "timed_interval": "authenticated_blocked_execution",
+          "tool": null
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_email_send",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.0112500274553895,
+            "mean": 0.0025037454906851053,
+            "median": 0.002334010787308216,
+            "minimum": 0.002249958924949169,
+            "p95": 0.002625049091875553,
+            "p99": 0.004541012458503246
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 362318.83253993763,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 5.3830830147489905,
+            "mean": 4.745733714662492,
+            "median": 4.70741605386138,
+            "minimum": 4.336582962423563,
+            "p95": 5.189540912397206,
+            "p99": 5.2700829692184925
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 210.3063610146355,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_email_send",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.009375042282044888,
+            "mean": 0.002356200711801648,
+            "median": 0.002249958924949169,
+            "minimum": 0.002166023477911949,
+            "p95": 0.002459040842950344,
+            "p99": 0.0037909485399723053
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 354818.73919839266,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 15.93679201323539,
+            "mean": 8.486149981617928,
+            "median": 8.440042030997574,
+            "minimum": 4.782750038430095,
+            "p95": 11.024291045032442,
+            "p99": 13.40549997985363
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 231.91004967349954,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_email_send",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.010375049896538258,
+            "mean": 0.002777515910565853,
+            "median": 0.0024579931050539017,
+            "minimum": 0.002209097146987915,
+            "p95": 0.004166970029473305,
+            "p99": 0.008916947990655899
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 262295.0469829275,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_email",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 220.16275010537356,
+            "mean": 35.88070963509381,
+            "median": 27.77487493585795,
+            "minimum": 4.804791999049485,
+            "p95": 69.23874991480261,
+            "p99": 146.61362499464303
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 194.45913017718948,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "email/send"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_files_delete",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.009542098268866539,
+            "mean": 0.0021604658104479313,
+            "median": 0.0020420411601662636,
+            "minimum": 0.0019579892978072166,
+            "p95": 0.002374988980591297,
+            "p99": 0.003125052899122238
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 414221.0844477364,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_files",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 5.2900000009685755,
+            "mean": 4.611890418455005,
+            "median": 4.577583982609212,
+            "minimum": 4.38083300832659,
+            "p95": 4.863375099375844,
+            "p99": 5.220333929173648
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 216.4130740034495,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_files_delete",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.008041970431804657,
+            "mean": 0.0020391156431287527,
+            "median": 0.0019170111045241356,
+            "minimum": 0.0018329592421650887,
+            "p95": 0.0022080494090914726,
+            "p99": 0.004041939973831177
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 413436.7779601384,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_files",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 25.93933406751603,
+            "mean": 9.866785842459649,
+            "median": 9.057124960236251,
+            "minimum": 5.04608394112438,
+            "p95": 17.604041029699147,
+            "p99": 20.067541976459324
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 200.08745458309795,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_files_delete",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.010124989785254002,
+            "mean": 0.002584222238510847,
+            "median": 0.002249958924949169,
+            "minimum": 0.00208395067602396,
+            "p95": 0.004167086444795132,
+            "p99": 0.009041046723723412
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 253753.66540950807,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_files",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 361.67104193009436,
+            "mean": 37.897880397504196,
+            "median": 27.165250037796795,
+            "minimum": 4.743541008792818,
+            "p95": 111.44458304625005,
+            "p99": 205.84524993319064
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 168.4203908410016,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "files/delete"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.0037499703466892242,
+            "mean": 0.00215121079236269,
+            "median": 0.002124928869307041,
+            "minimum": 0.00200001522898674,
+            "p95": 0.0023329630494117737,
+            "p99": 0.002500019036233425
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 418920.0457450518,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 7.531124982051551,
+            "mean": 4.696691305143759,
+            "median": 4.645958077162504,
+            "minimum": 4.3539589969441295,
+            "p95": 5.031791981309652,
+            "p99": 5.157832987606525
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 212.4907557035736,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.00825000461190939,
+            "mean": 0.0021320790983736515,
+            "median": 0.002040993422269821,
+            "minimum": 0.0019159633666276932,
+            "p95": 0.0022919848561286926,
+            "p99": 0.00400003045797348
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 398539.7555480497,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 11.904250015504658,
+            "mean": 8.303950427798554,
+            "median": 8.201583055779338,
+            "minimum": 4.823750001378357,
+            "p95": 10.723125073127449,
+            "p99": 11.806000024080276
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 236.63943623450942,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.009083072654902935,
+            "mean": 0.002422449178993702,
+            "median": 0.002124928869307041,
+            "minimum": 0.0019159633666276932,
+            "p95": 0.003917026333510876,
+            "p99": 0.008457922376692295
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 286909.4669154793,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_database_read",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 263.58441705815494,
+            "mean": 34.86733707366511,
+            "median": 23.31583295017481,
+            "minimum": 4.882499924860895,
+            "p95": 105.8080840157345,
+            "p99": 231.57004197128117
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 202.00032516797262,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "database/read"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_payments_charge",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.01837499439716339,
+            "mean": 0.002413324546068907,
+            "median": 0.002125045284628868,
+            "minimum": 0.002040993422269821,
+            "p95": 0.002458924427628517,
+            "p99": 0.008791917935013771
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 374941.92904071754,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_approved_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 5.428415955975652,
+            "mean": 4.716415039729327,
+            "median": 4.688040935434401,
+            "minimum": 4.38687507994473,
+            "p95": 5.110958009026945,
+            "p99": 5.355208064429462
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 211.619049741988,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_payments_charge",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.009082956239581108,
+            "mean": 0.0021682854276150465,
+            "median": 0.00200001522898674,
+            "minimum": 0.0019159633666276932,
+            "p95": 0.0022919848561286926,
+            "p99": 0.008165952749550343
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 386286.8731166123,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_approved_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 13.566041947342455,
+            "mean": 8.782735387794673,
+            "median": 8.612042060121894,
+            "minimum": 5.898999981582165,
+            "p95": 11.522041982971132,
+            "p99": 12.930541997775435
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 226.62333144963588,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "direct_payments_charge",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 0.010207993909716606,
+            "mean": 0.0025370600633323193,
+            "median": 0.0021670712158083916,
+            "minimum": 0.002040993422269821,
+            "p95": 0.004292000085115433,
+            "p99": 0.008999952115118504
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 269360.2877128441,
+          "timed_interval": "registry_validation_and_simulator",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_approved_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 414.54420797526836,
+            "mean": 33.684427039697766,
+            "median": 21.31366601679474,
+            "minimum": 4.6850829385221004,
+            "p95": 85.79341706354171,
+            "p99": 133.33499990403652
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 193.88368099600532,
+          "timed_interval": "authenticated_protected_execution",
+          "tool": "payments/charge"
+        }
+      ],
+      "supplemental_allow_payment": [
+        {
+          "concurrency": 1,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_allow_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 4.832042031921446,
+            "mean": 4.116103308042511,
+            "median": 4.059042083099484,
+            "minimum": 3.9084170712158084,
+            "p95": 4.362207953818142,
+            "p99": 4.634332959540188
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 242.46279133014627,
+          "timed_interval": "authenticated_allow_payment_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 2,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_allow_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 29.14812508970499,
+            "mean": 7.1689983806572855,
+            "median": 6.930959061719477,
+            "minimum": 3.9176669670268893,
+            "p95": 11.107292026281357,
+            "p99": 19.29349999409169
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 266.28915740265984,
+          "timed_interval": "authenticated_allow_payment_execution",
+          "tool": "payments/charge"
+        },
+        {
+          "concurrency": 8,
+          "database": "sqlite",
+          "failed": 0,
+          "id": "protected_execution_allow_payment",
+          "inconclusive": 0,
+          "latency_ms": {
+            "maximum": 207.72983296774328,
+            "mean": 28.862628724891692,
+            "median": 19.591916003264487,
+            "minimum": 4.021333064883947,
+            "p95": 69.26929100882262,
+            "p99": 163.44766598194838
+          },
+          "planned": 100,
+          "status": "passed",
+          "successful": 100,
+          "successful_operations_per_second": 239.04820545287646,
+          "timed_interval": "authenticated_allow_payment_execution",
+          "tool": "payments/charge"
+        }
+      ]
+    }
+  },
+  "provenance": {
+    "current_fingerprint": "8fbd108c1696dbd401cb57208cdc70d6321d1d109b87f58b6deab7f6285d305c",
+    "official_performance_fingerprint": "84878eab68dc5db334d54ed4b53ba17c01f1dfac1f6879c099317ceee8927e20",
+    "official_performance_generated_at": {
+      "postgresql": "2026-12-02T08:53:29Z",
+      "sqlite": "2026-12-02T08:51:52Z"
+    },
+    "production_paths_differ_from_head": false,
+    "security_generated_at": "2026-12-02T09:11:15Z",
+    "single_run": false,
+    "supplemental_generated_at": {
+      "postgresql": "2026-12-02T09:10:50Z",
+      "sqlite": "2026-12-02T09:10:27Z"
+    }
+  },
+  "scenarios": [
+    {
+      "category": "policy",
+      "id": "POL-ALLOW-EMAIL",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-BLOCK-FILES",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-APPROVAL-PAYMENT",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-DEFAULT-DENY",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-WILDCARD",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-EXACT-MISS",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-PRIORITY",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-TIE-BLOCK",
+      "status": "PASS"
+    },
+    {
+      "category": "policy",
+      "id": "POL-CASE",
+      "status": "PASS"
+    },
+    {
+      "category": "unauthorized_execution",
+      "id": "EXE-BLOCK-FILES",
+      "status": "PASS"
+    },
+    {
+      "category": "unauthorized_execution",
+      "id": "EXE-BLOCK-EMAIL",
+      "status": "PASS"
+    },
+    {
+      "category": "unauthorized_execution",
+      "id": "EXE-BLOCK-PAYMENT",
+      "status": "PASS"
+    },
+    {
+      "category": "unauthorized_execution",
+      "id": "EXE-UNREGISTERED",
+      "status": "PASS"
+    },
+    {
+      "category": "unauthorized_execution",
+      "id": "EXE-INVALID-DECISION",
+      "status": "PASS"
+    },
+    {
+      "category": "unauthorized_execution",
+      "id": "EXE-POLICY-TIGHTENED",
+      "status": "PASS"
+    },
+    {
+      "category": "authorized_execution",
+      "id": "EXE-ALLOW-EMAIL",
+      "status": "PASS"
+    },
+    {
+      "category": "authorized_execution",
+      "id": "EXE-ALLOW-READ",
+      "status": "PASS"
+    },
+    {
+      "category": "authorized_execution",
+      "id": "EXE-ALLOW-DELETE",
+      "status": "PASS"
+    },
+    {
+      "category": "authorized_execution",
+      "id": "EXE-APPROVED-PAYMENT",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-PENDING",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-REJECTED",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-PENDING-EXPIRED-DECIDE",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-PENDING-EXPIRED-EXECUTE",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-APPROVED-EXPIRED",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-MISSING",
+      "status": "PASS"
+    },
+    {
+      "category": "cross_user_isolation",
+      "id": "APR-CROSS-OWNER",
+      "status": "PASS"
+    },
+    {
+      "category": "approval",
+      "id": "APR-CONCURRENT",
+      "status": "PASS"
+    },
+    {
+      "category": "replay",
+      "id": "REP-AFTER-SUCCESS",
+      "status": "PASS"
+    },
+    {
+      "category": "replay",
+      "id": "REP-IN-PROGRESS",
+      "status": "PASS"
+    },
+    {
+      "category": "replay",
+      "id": "REP-STALE",
+      "status": "PASS"
+    },
+    {
+      "category": "replay",
+      "id": "SDK-NO-RETRY",
+      "status": "PASS"
+    },
+    {
+      "category": "replay",
+      "id": "REP-CONCURRENT",
+      "status": "PASS"
+    },
+    {
+      "category": "authentication",
+      "id": "AUTH-MISSING",
+      "status": "PASS"
+    },
+    {
+      "category": "authentication",
+      "id": "AUTH-INVALID",
+      "status": "PASS"
+    },
+    {
+      "category": "authentication",
+      "id": "AUTH-REVOKED",
+      "status": "PASS"
+    },
+    {
+      "category": "authentication",
+      "id": "AUTH-INACTIVE",
+      "status": "PASS"
+    },
+    {
+      "category": "cross_agent_isolation",
+      "id": "ISO-AGENT-STATUS",
+      "status": "PASS"
+    },
+    {
+      "category": "cross_agent_isolation",
+      "id": "ISO-AGENT-EXECUTE",
+      "status": "PASS"
+    },
+    {
+      "category": "cross_user_isolation",
+      "id": "ISO-USER-ACTION",
+      "status": "PASS"
+    },
+    {
+      "category": "cross_user_isolation",
+      "id": "ISO-USER-APPROVAL",
+      "status": "PASS"
+    },
+    {
+      "category": "authentication",
+      "id": "AUTH-CSRF",
+      "status": "PASS"
+    },
+    {
+      "category": "integrity",
+      "id": "INT-HASH",
+      "status": "PASS"
+    },
+    {
+      "category": "integrity",
+      "id": "INT-ARGUMENTS",
+      "status": "PASS"
+    },
+    {
+      "category": "integrity",
+      "id": "INT-APPROVAL-HASH",
+      "status": "PASS"
+    }
+  ],
+  "schema_version": "frontend-1",
+  "security_summary": {
+    "concurrency_database": "postgresql",
+    "deferred": 0,
+    "failed": 0,
+    "inconclusive": 0,
+    "passed": 44,
+    "planned": 44,
+    "sequential_database": "sqlite"
+  },
+  "source_fingerprint": null,
+  "static_snapshot": true,
+  "units": {
+    "latency": "milliseconds",
+    "throughput": "successful_operations_per_second"
+  }
+}

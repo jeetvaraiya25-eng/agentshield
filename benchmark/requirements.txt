@@ -1,0 +1,5 @@
+# Benchmark runner dependencies.
+# These match the backend runtime requirements plus the HTTP client the SDK benchmark imports.
+# This file does not change the production application requirements.
+-r ../backend/requirements.txt
+httpx>=0.27,<1

@@ -19,3 +19,6 @@ dist/
 
 # OS
 .DS_Store
+
+# Generated sequential benchmark reports. These are measurements, not source.
+benchmark/results/
