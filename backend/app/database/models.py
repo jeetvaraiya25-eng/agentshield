@@ -3,6 +3,8 @@
 These classes describe the tables. They are not created when the API starts.
 """
 
+from __future__ import annotations
+
 import uuid
 from datetime import datetime, timezone
 
