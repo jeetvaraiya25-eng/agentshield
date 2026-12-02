@@ -38,6 +38,8 @@ _ACTUAL_FIELDS = (
     "approval_count",
     "mutated",
     "variants",
+    "checks",
+    "boundary",
 )
 
 
@@ -115,6 +117,12 @@ def _execute(probe: InvocationProbe) -> list[dict[str, Any]]:
                 raise _Missing()
             reset_database()
             probe.reset()
+            from benchmark.faults import restore_all
+            from benchmark.rate_window import restore_test_profile
+
+            probe.set_before(None)
+            restore_all()
+            restore_test_profile()
             from benchmark.fixtures import Lab
 
             lab = Lab(probe)
@@ -134,6 +142,12 @@ def _execute(probe: InvocationProbe) -> list[dict[str, Any]]:
             else:
                 status, category, detail = "INCONCLUSIVE", "scenario_error", type(exc).__name__
         finally:
+            from benchmark.faults import restore_all
+            from benchmark.rate_window import restore_test_profile
+
+            probe.set_before(None)
+            restore_all()
+            restore_test_profile()
             if lab is not None:
                 lab.close()
         results.append(_scenario_row(scenario, status, category, detail, actual, probe.snapshot()))

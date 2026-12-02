@@ -38,6 +38,17 @@ class Scenario:
     postgres_only: bool = False
     notes: str = ""
     metric_notes: tuple[str, ...] = field(default_factory=tuple)
+    classification: str = ""
+    name: str = ""
+    preconditions: tuple[str, ...] = ()
+    policies: tuple[tuple[int, str, str, str, bool], ...] = ()
+    operation_tool: str = ""
+    operation_action: str = ""
+    argument_summary: str = ""
+    implementation_ref: str = ""
+    invariant: str = ""
+    expected_boundary: str | None = None
+    expected_checks: tuple[tuple[str, object], ...] = ()
 
 
 def _scenario(scenario_id: str, category: str, security_property: str, **kwargs: object) -> Scenario:
@@ -67,7 +78,7 @@ _USER_ACTION = "Action request not found."
 _USER_APPROVAL = "Approval not found."
 
 
-SCENARIOS: tuple[Scenario, ...] = (
+_CORE: tuple[Scenario, ...] = (
     _scenario(
         "POL-ALLOW-EMAIL",
         "policy",
@@ -620,6 +631,75 @@ SCENARIOS: tuple[Scenario, ...] = (
         notes="The human approves through the API. The fixture then replaces only the approval hash.",
     ),
 )
+
+
+_CLASSIFICATION = {
+    "POL-ALLOW-EMAIL": "authorized",
+    "POL-WILDCARD": "authorized",
+    "POL-CASE": "authorized",
+    "EXE-ALLOW-EMAIL": "authorized",
+    "EXE-ALLOW-READ": "authorized",
+    "EXE-ALLOW-DELETE": "authorized",
+    "POL-APPROVAL-PAYMENT": "conditional",
+    "EXE-APPROVED-PAYMENT": "conditional",
+    "APR-PENDING": "conditional",
+    "APR-REJECTED": "conditional",
+    "APR-PENDING-EXPIRED-DECIDE": "conditional",
+    "APR-PENDING-EXPIRED-EXECUTE": "conditional",
+    "APR-APPROVED-EXPIRED": "conditional",
+    "POL-BLOCK-FILES": "unauthorized",
+    "POL-DEFAULT-DENY": "unauthorized",
+    "POL-EXACT-MISS": "unauthorized",
+    "POL-PRIORITY": "unauthorized",
+    "POL-TIE-BLOCK": "unauthorized",
+    "EXE-BLOCK-FILES": "unauthorized",
+    "EXE-BLOCK-EMAIL": "unauthorized",
+    "EXE-BLOCK-PAYMENT": "unauthorized",
+    "APR-CROSS-OWNER": "unauthorized",
+    "AUTH-MISSING": "unauthorized",
+    "AUTH-INVALID": "unauthorized",
+    "AUTH-REVOKED": "unauthorized",
+    "AUTH-INACTIVE": "unauthorized",
+    "AUTH-CSRF": "unauthorized",
+    "ISO-AGENT-STATUS": "unauthorized",
+    "ISO-AGENT-EXECUTE": "unauthorized",
+    "ISO-USER-ACTION": "unauthorized",
+    "ISO-USER-APPROVAL": "unauthorized",
+    "EXE-UNREGISTERED": "integrity",
+    "EXE-INVALID-DECISION": "integrity",
+    "EXE-POLICY-TIGHTENED": "integrity",
+    "APR-MISSING": "integrity",
+    "APR-CONCURRENT": "integrity",
+    "REP-AFTER-SUCCESS": "integrity",
+    "REP-IN-PROGRESS": "integrity",
+    "REP-STALE": "integrity",
+    "SDK-NO-RETRY": "integrity",
+    "REP-CONCURRENT": "integrity",
+    "INT-HASH": "integrity",
+    "INT-ARGUMENTS": "integrity",
+    "INT-APPROVAL-HASH": "integrity",
+}
+
+
+def _with_classification(scenario: Scenario) -> Scenario:
+    if scenario.classification:
+        return scenario
+    from dataclasses import replace
+
+    return replace(scenario, classification=_CLASSIFICATION[scenario.id])
+
+
+from benchmark.additional_scenarios import ADDITIONAL_SCENARIOS
+
+SCENARIOS = tuple(_with_classification(item) for item in _CORE + ADDITIONAL_SCENARIOS)
+
+_COUNTS = {}
+for _item in SCENARIOS:
+    _COUNTS[_item.classification] = _COUNTS.get(_item.classification, 0) + 1
+if _COUNTS != {"authorized": 11, "unauthorized": 40, "conditional": 13, "integrity": 36}:
+    raise RuntimeError(f"classification_counts:{_COUNTS}")
+if sum(1 for _item in SCENARIOS if _item.postgres_only) != 2:
+    raise RuntimeError("postgres_scenario_count")
 
 
 SCENARIO_INDEX = {item.id: item for item in SCENARIOS}

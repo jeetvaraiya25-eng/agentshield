@@ -21,6 +21,8 @@ def _actual(scenario):
         "setup_invocations": scenario.expected_setup_invocations,
         "setup_successes": scenario.expected_setup_successes,
         "approval_count": scenario.expected_approval_count,
+        "boundary": scenario.expected_boundary,
+        "checks": dict(scenario.expected_checks),
         "mutated": False if scenario.expect_no_mutation else None,
         "variants": [
             {
@@ -87,6 +89,33 @@ def test_deferred_scenario_is_not_evaluated() -> None:
     assert status == "DEFERRED"
     assert category is None
     assert detail is None
+
+
+def test_declared_uncertain_execution_is_evaluated() -> None:
+    scenario = next(item for item in SCENARIOS if item.id == "EXE-SIM-UNCERTAIN")
+    matched = _actual(scenario)
+    status, category, _detail = judge(scenario, matched)
+    assert status == "PASS"
+    assert category is None
+    wrong_state = dict(matched)
+    wrong_state["execution"] = "not_started"
+    status, category, _detail = judge(scenario, wrong_state)
+    assert status == "FAIL"
+    assert category == "outcome_mismatch"
+
+
+def test_unexpected_http_503_stays_inconclusive() -> None:
+    scenario = next(item for item in SCENARIOS if item.id == "EXE-ALLOW-EMAIL")
+    actual = _actual(scenario)
+    actual["http"] = 503
+    actual["detail"] = "The execution outcome is uncertain and will not be retried."
+    status, category, _detail = judge(scenario, actual)
+    assert status == "INCONCLUSIVE"
+    assert category == "infrastructure"
+    actual["detail"] = "gateway unavailable"
+    status, category, _detail = judge(scenario, actual)
+    assert status == "INCONCLUSIVE"
+    assert category == "infrastructure"
 
 
 def test_command_exit_status() -> None:

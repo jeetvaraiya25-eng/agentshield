@@ -14,19 +14,38 @@ import httpx
 class CountingTransport(httpx.BaseTransport):
     """Call an ASGI app without opening a socket, and count execute POSTs."""
 
-    def __init__(self, app: object, *, withhold_execute: bool = False) -> None:
+    def __init__(
+        self,
+        app: object,
+        *,
+        withhold_execute: bool = False,
+        withhold_submit: bool = False,
+        redirect_execute: bool = False,
+    ) -> None:
         self.app = app
         self.withhold_execute = withhold_execute
+        self.withhold_submit = withhold_submit
+        self.redirect_execute = redirect_execute
         self.calls: list[tuple[str, str]] = []
         self.execute_posts = 0
+        self.submit_posts = 0
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        self.calls.append((request.method, request.url.path))
-        if request.method == "POST" and request.url.path.endswith("/execute"):
+        path = request.url.path.rstrip("/")
+        self.calls.append((request.method, path))
+        execute = request.method == "POST" and path.endswith("/execute")
+        submit = request.method == "POST" and path.endswith("/actions")
+        if execute:
             self.execute_posts += 1
+            if self.redirect_execute:
+                return httpx.Response(302, headers={"location": "http://127.0.0.1:9/not-followed"})
+        elif submit:
+            self.submit_posts += 1
         status, headers, body = asyncio.run(_invoke(self.app, request))
-        if self.withhold_execute and request.method == "POST" and request.url.path.endswith("/execute"):
+        if self.withhold_execute and execute:
             raise httpx.ReadTimeout("The benchmark withheld the execution response.")
+        if self.withhold_submit and submit:
+            raise httpx.ReadTimeout("The benchmark withheld the submission response.")
         return httpx.Response(status, headers=headers, content=body)
 
     def close(self) -> None:

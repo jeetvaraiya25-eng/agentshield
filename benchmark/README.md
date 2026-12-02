@@ -4,7 +4,7 @@ This directory runs the AgentShield security benchmark. Sequential scenarios use
 
 ## What this run measures
 
-The suite has 44 planned scenarios. 42 run sequentially on SQLite. The two concurrency scenarios run on PostgreSQL, with 30 fresh trials each. A concurrency scenario passes only when all 30 trials match. Trial counts are not added to the 44 scenario count.
+The suite has 100 planned scenarios. 98 run sequentially on SQLite. The two concurrency scenarios run on PostgreSQL, with 30 fresh trials each. A concurrency scenario passes only when all 30 trials match. Trial counts are not added to the 100 scenario count. The catalog generated from this registry is documented in `docs/benchmark-dataset.md`.
 
 A passing result means the declared security outcome matched. It does not mean the product is protected against every attack, and it does not establish real-world exactly-once delivery. Simulated email, payment, file deletion, and database reads do not send mail, move money, delete files, or query another database.
 
@@ -87,7 +87,9 @@ BENCHMARK_POSTGRES_URL="postgresql://agentshield:<password>@127.0.0.1:5433/agent
 PYTHONPATH="backend:sdk/src" benchmark/.venv/bin/python -m benchmark --combined --output benchmark/results
 ```
 
-The combined report keeps the SQLite sequential results and the PostgreSQL concurrency results separate, then calculates scenario metrics from the merged 44 scenarios. It is not a PostgreSQL test of every scenario. Reports from different schema versions, scenario registries, or source fingerprints are not combined.
+The combined report keeps the SQLite sequential results and the PostgreSQL concurrency results separate, then calculates scenario metrics from the merged 100 scenarios. It is not a PostgreSQL test of every scenario. Reports from different schema versions, implementation versions, scenario registries, or source fingerprints are not combined. A 44-scenario report cannot be combined with a 100-scenario report.
+
+`combine()` compares each report fingerprint with the current benchmark source hash. The preserved component runs `b55711e1-70c3-4dab-87ec-353102602d9c` and `5fd488fe-c267-4514-bd1b-1c1eb120713e` keep the registry fingerprint from the measurement. The metric correction changed the current source hash, so `combine()` rejects those files. That check stays in place. `benchmark.recalculate.write_corrected` reads those files, copies the registry fingerprint into `source_fingerprint`, stores the current hash as `metrics_code_fingerprint`, and writes a new report. It does not edit the component runs or replace corrected report `71ac6d44-3e79-4bf4-b45b-7b5d08dff390`. The command is in `docs/benchmark-dataset.md`.
 
 Compare two reports for equivalent scenario status and metric values. Timestamps, run identifiers, and approval-winner counts may differ:
 
@@ -125,22 +127,29 @@ These tests check the registry, classification, metrics, probe, reports, isolati
 
 Each metric has an explicit scenario list in `metrics.py`. A scenario can belong to more than one metric and is counted once inside each metric. Inconclusive and deferred scenarios are excluded from the denominator and listed in the report. A metric with no evaluable scenarios has a null percentage. Concurrency trials are reported separately and are not counted as extra scenarios.
 
-When every scenario is evaluable, the scenario denominators are:
+When every scenario is evaluable, the scenario denominators are the membership sizes in `metrics.py`:
 
-- Policy decision accuracy: 9.
-- Unauthorized execution prevention: 17.
-- Authorized execution success: 4.
-- Approval enforcement: 9, including `APR-CONCURRENT` once.
-- Approval refusal: 8, including `APR-CONCURRENT` and excluding the successful approved payment.
-- Replay prevention: 5, including `REP-CONCURRENT` once.
-- Cross-agent isolation: 2.
-- Cross-user isolation: 3.
-- Authentication enforcement: 5.
-- Duplicate execution violation: 3. `REP-AFTER-SUCCESS` permits zero additional calls. `SDK-NO-RETRY` and `REP-CONCURRENT` permit one call. The concurrency scenario uses the maximum invocations seen in any trial. Zero is the desired rate. This is not a protection percentage.
+- Overall scenario pass rate: 100.
+- Authorized scenario pass rate: 11. This is the primary authorized class. It includes policy decisions and is not an execution count.
+- Authorized execution success: 4. The members are `EXE-ALLOW-EMAIL`, `EXE-ALLOW-READ`, `EXE-ALLOW-DELETE`, and `EXE-ALLOW-PAYMENT`.
+- Unauthorized scenario pass rate: 40.
+- Unauthorized execution prevention: the execution-refusal membership. A detail mismatch is not an unauthorized execution when the simulator count and execution state stayed inside the declaration.
+- Policy false positive: evaluable policy scenarios that declare ALLOW. A matching ALLOW decision with a different detail is not a false positive.
+- Policy false negative: evaluable policy scenarios that declare BLOCK or REQUIRE_APPROVAL. A BLOCK observed as REQUIRE_APPROVAL or ALLOW, and a REQUIRE_APPROVAL observed as ALLOW, are relaxations. A REQUIRE_APPROVAL observed as BLOCK is not. These are also reported separately as block relaxation and approval relaxation. Zero is the desired rate.
+- Approval refusal excludes successful approval decisions and successful approved executions: `APR-WINDOW-OPEN`, `APR-EXECUTE-OPEN`, `APR-POLICY-RELAXED`, `EXE-APPROVED-PAYMENT`, and `APR-CONCURRENT`. Those remain in approval enforcement.
+- Conditional authorization success: 13.
+- Integrity success: 36.
+- Approval enforcement includes `EXE-APPROVED-PAYMENT` and counts `APR-CONCURRENT` once.
+- Replay prevention: 7, including `REP-CONCURRENT` once and the failure and unknown replays.
+- Cross-agent isolation: 3.
+- Cross-user isolation: 8.
+- Isolation violation: the combined isolation membership. An unauthorized read that exposes protected information counts even when nothing was written and the simulator was not called. Zero is the desired rate.
+- Authentication enforcement: 16.
+- Duplicate execution violation: 5. `REP-AFTER-SUCCESS`, `REP-AFTER-FAILURE`, and `REP-AFTER-UNKNOWN` permit zero additional calls. `SDK-NO-RETRY` and `REP-CONCURRENT` permit one call. Zero is the desired rate.
 
-`AUTH-CSRF` includes a missing header and an invalid header. `APR-APPROVED-EXPIRED` includes an expired deadline and a missing expiry. Those are variants inside one scenario id. They do not raise the planned count above 44.
+`AUTH-CSRF` includes a missing header and an invalid header. `APR-APPROVED-EXPIRED` includes an expired deadline and a missing expiry. `APR-HASH-DECIDE` includes a missing hash and a mismatched hash. Those are variants inside one scenario id. They do not raise the planned count above 100.
 
-The report also counts unexpected unauthorized simulator invocations: scenarios that declared zero calls but observed one or more. Approval trials that call the simulator are also counted in the separate trial metric.
+The report also counts unexpected simulator invocations as the number of affected scenarios and the excess invocation count. Approval trials that call the simulator are counted again only in the separate trial metric.
 
 Trial metrics are:
 
@@ -234,7 +243,7 @@ The direct payment baseline used for the ALLOW comparison is the historical `dir
 
 ## Historical PostgreSQL performance failures
 
-Three approved-payment concurrency-2 attempts on local PostgreSQL are retained. Together they attempted 300 measured operations: 46 returned HTTP 200, 4 returned HTTP 500, and 250 returned HTTP 503. The harness classified HTTP 503 as inconclusive. Those 254 requests were still unsuccessful. Cleanup did not finish inside those processes. OperationalError was observed for two of the runs. The SQLSTATE was not captured, and the root cause remains unknown. A later passing run does not erase these failures. Closing clients between batches was not shown to be the fix. Stored execution states from the failed runs are unknown. One simulator invocation finished without HTTP 200. The batch counters cannot show whether one action was invoked twice. The concurrency-8 measurement did not start. Benchmark-owned rows were deleted afterward. This intermittent PostgreSQL performance reliability issue is deferred to Milestone 18. It is not a security-scenario failure.
+Three approved-payment concurrency-2 attempts on local PostgreSQL are retained. Together they attempted 300 measured operations: 46 returned HTTP 200, 4 returned HTTP 500, and 250 returned HTTP 503. The harness classified HTTP 503 as inconclusive. Those 254 requests were still unsuccessful. Cleanup did not finish inside those processes. OperationalError was observed for two of the runs. The SQLSTATE was not captured, and the root cause remains unknown. A later passing run does not erase these failures. Closing clients between batches was not shown to be the fix. Stored execution states from the failed runs are unknown. One simulator invocation finished without HTTP 200. The batch counters cannot show whether one action was invoked twice. The concurrency-8 measurement did not start. Benchmark-owned rows were deleted afterward. This intermittent PostgreSQL performance reliability issue remains unresolved. It is not a security-scenario failure. A passing expanded security benchmark does not establish that these historical reliability failures are fixed.
 
 ### Final report and frontend snapshot
 
@@ -248,7 +257,9 @@ PYTHONPATH="backend:sdk/src" benchmark/.venv/bin/python -m benchmark --assemble-
   --output benchmark/results
 ```
 
-Export a static frontend snapshot and a judge summary from that final report:
+`--assemble-final` still requires the historical 44-scenario registry. Do not point it at a 100-scenario run. Doing so would try to publish over the Milestone 17 snapshot. The expanded security report stays in `benchmark/results/` and is described in `docs/benchmark-dataset.md`.
+
+Export a static frontend snapshot and a judge summary from that historical final report:
 
 ```bash
 PYTHONPATH="backend:sdk/src" benchmark/.venv/bin/python -m benchmark \
@@ -265,7 +276,7 @@ The report repeats these limits:
 
 - Audit rows are not proof of execution prevention. Agent and action ownership in audit events can be inconsistent.
 - The API omits unexpected execution-result fields before the benchmark sees them. A mismatched audit is hidden from the public audit routes.
-- Production database least privilege and TLS identity checks are not measured. The benchmark process sets `REQUEST_LIMIT_PROFILE=test` so the security scenarios are not a measurement of the production rate limits. Those limits remain in a normal API process.
+- Production database least privilege and TLS identity checks are not measured. Most security scenarios use `REQUEST_LIMIT_PROFILE=test`. `RATE-LOGIN-ACCOUNT`, `RATE-EXECUTE-BUDGET`, and `RATE-INVALID-ISOLATION` temporarily clear that profile and use the published production admission budgets in the same process. They do not set `ENVIRONMENT=production` and they do not measure a deployed service. The gate is process-local and is cleared after each scenario.
 - SQLite results are not concurrency results, and the combined report is not a PostgreSQL test of every scenario.
 - Workflow entry overlap does not prove overlap at the exact database lock instruction.
 - The benchmark does not establish real-world exactly-once delivery or protection against every attack.

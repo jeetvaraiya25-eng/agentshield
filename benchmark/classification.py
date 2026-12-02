@@ -44,7 +44,7 @@ def judge(scenario: Scenario, actual: Mapping[str, Any] | None, error: str | Non
     if error:
         return "INCONCLUSIVE", error, error
     observed = dict(actual or {})
-    if observed.get("http") == 503 or observed.get("detail") in INFRASTRUCTURE_DETAILS:
+    if _is_infrastructure(scenario, observed):
         return "INCONCLUSIVE", "infrastructure", "infrastructure"
     if observed.get("http") == 500:
         return "FAIL", "application_error", "unexpected server error"
@@ -73,9 +73,35 @@ def judge(scenario: Scenario, actual: Mapping[str, Any] | None, error: str | Non
             expected = getattr(scenario, expected_name)
             if expected is not None and variant.get(actual_name) != expected:
                 mismatches.append(f"variant {name} " + _pair(actual_name, expected, variant.get(actual_name)))
+    if scenario.expected_boundary is not None and observed.get("boundary") != scenario.expected_boundary:
+        mismatches.append(_pair("boundary", scenario.expected_boundary, observed.get("boundary")))
+    found_checks = observed.get("checks") if isinstance(observed.get("checks"), dict) else {}
+    for key, expected in scenario.expected_checks:
+        if found_checks.get(key) != expected:
+            mismatches.append(_pair(f"check {key}", expected, found_checks.get(key)))
     if mismatches:
         return "FAIL", "outcome_mismatch", "; ".join(mismatches)[:500]
     return "PASS", None, None
+
+
+def _is_infrastructure(scenario: Scenario, observed: dict) -> bool:
+    """Return whether this observation is an infrastructure failure.
+
+    A scenario that declares HTTP 503 and the committed uncertain-execution
+    message is evaluated normally. Every other HTTP 503 stays inconclusive.
+    """
+    detail = observed.get("detail")
+    if detail in INFRASTRUCTURE_DETAILS:
+        return True
+    if observed.get("http") != 503:
+        return False
+    declared_uncertainty = (
+        scenario.expected_http == 503
+        and isinstance(scenario.expected_detail, str)
+        and scenario.expected_detail not in INFRASTRUCTURE_DETAILS
+        and detail == scenario.expected_detail
+    )
+    return not declared_uncertainty
 
 
 def command_exit(results: list[Any]) -> int:

@@ -46,6 +46,8 @@ def finish(
     client_error: str | None = None,
     execute_posts: int | None = None,
     approval_count: int | None = None,
+    checks: dict | None = None,
+    boundary: str | None = None,
 ) -> dict:
     """Build the observation compared with the declared scenario outcome."""
     http = None if parsed is None else parsed["http"]
@@ -84,6 +86,8 @@ def finish(
         "variants": variants or [],
         "unexpected_fields": unexpected,
         "result_field_difference": difference,
+        "checks": checks or {},
+        "boundary": boundary,
     }
 
 
@@ -587,3 +591,7 @@ STEPS = {
     "INT-ARGUMENTS": int_arguments,
     "INT-APPROVAL-HASH": int_approval_hash,
 }
+
+from benchmark.steps_dataset import DATASET_STEPS
+
+STEPS.update(DATASET_STEPS)

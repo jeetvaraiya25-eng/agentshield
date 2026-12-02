@@ -16,7 +16,9 @@ LIMITATIONS = [
     "Importing the application while a cloud database URL is configured can resolve that hostname during test collection. The benchmark sets an explicit database URL before importing the application.",
     "Production database least privilege is not measured.",
     "Stronger database TLS identity verification is not measured.",
-    "Production request and connection limits are not measured.",
+    "Three rate scenarios temporarily use the published production admission budgets in this process. They do not select the production environment, and they do not measure a deployed service. The rest of the suite uses the test profile. The budgets are process-local and reset with the process.",
+    "EXE-SIM-FAILED, EXE-SIM-UNCERTAIN, REP-AFTER-FAILURE, REP-AFTER-UNKNOWN, and INT-POST-CLAIM-POLICY use a temporary benchmark patch. The patch is restored after the scenario, including after a failure. Those results are controlled fault injection, not ordinary end-to-end behavior.",
+    "Connection pool limits and production database TLS are not measured.",
     "Latency, throughput, and the direct simulator baseline are measured by the separate performance suite. This security report does not include those timings.",
     "SQLite sequential scenarios are not PostgreSQL concurrency results. A combined report is not a PostgreSQL test of every scenario.",
     "Python socket wrappers do not cover native libpq connections used by psycopg. URL validation and the database identity query are independent controls. This is not an operating-system firewall.",
@@ -25,7 +27,7 @@ LIMITATIONS = [
     "Simulated email, payment, file deletion, and database read results are not real-world side effects.",
     "Gemini stayed disabled. The benchmark does not call an explanation provider or list models.",
     "BenchmarkResult is not written, and no benchmark API route is mounted.",
-    "APR-APPROVED-EXPIRED contains two fixture variants, and AUTH-CSRF contains two request variants. Variants are checks inside one scenario identifier. The planned scenario count stays 44.",
+    "APR-APPROVED-EXPIRED, AUTH-CSRF, and APR-HASH-DECIDE contain variants inside one scenario identifier. Variants do not increase the planned count of 100.",
     "APR-CONCURRENT and REP-CONCURRENT each count as one scenario. Their trials are reported separately and are not additional scenarios.",
 ]
 
@@ -152,6 +154,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             "## Simulator invocation evidence",
             "",
             f"- Unexpected unauthorized simulator invocations: {unexpected['count']}",
+            f"- Excess simulator invocations: {unexpected.get('excess_invocations', 0)}",
             f"- Scenarios: {', '.join(unexpected['scenarios']) if unexpected['scenarios'] else 'none'}",
             "",
             "| Scenario | Status | Setup calls | Measured calls | Measured successes |",
@@ -165,7 +168,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{_num(simulator.get('measured_attempts'))} | {_num(simulator.get('measured_successes'))} |"
         )
     if report.get("trial_metrics"):
-        lines.extend(["", "## Concurrency trial metrics", "", "These denominators count trials. They do not change the 44 scenario count.", ""])
+        lines.extend(["", "## Concurrency trial metrics", "", "These denominators count trials. They do not change the unique scenario count.", ""])
         for name, metric in report["trial_metrics"].items():
             if not isinstance(metric, dict) or "numerator" not in metric:
                 continue

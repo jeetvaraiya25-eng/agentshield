@@ -113,6 +113,7 @@ class Lab:
         tool: str | None = None,
         action: str | None = None,
         priority: int = 100,
+        enabled: bool = True,
     ) -> str:
         payload: dict[str, object] = {
             "agent_id": agent.id,
@@ -120,7 +121,7 @@ class Lab:
             "description": "Fictional benchmark policy",
             "effect": effect,
             "priority": priority,
-            "enabled": True,
+            "enabled": enabled,
         }
         if tool is not None:
             payload["tool"] = tool
@@ -364,6 +365,130 @@ class Lab:
             raise FixtureError(type(exc).__name__) from None
         finally:
             db.close()
+
+    def policy_effect(self, policy_id: str) -> str:
+        from uuid import UUID
+
+        from app.database.connection import SessionLocal
+        from app.database.models import Policy
+
+        if SessionLocal is None:
+            raise FixtureError("database_session_missing")
+        db = SessionLocal()
+        try:
+            policy = db.get(Policy, UUID(policy_id))
+            if policy is None:
+                raise FixtureError("policy_missing")
+            return str(policy.effect)
+        finally:
+            db.close()
+
+    def count_rows(self, model_name: str, **filters: object) -> int:
+        from sqlalchemy import func, select
+
+        from app.database import models
+        from app.database.connection import SessionLocal
+
+        model = getattr(models, model_name)
+        if SessionLocal is None:
+            raise FixtureError("database_session_missing")
+        db = SessionLocal()
+        try:
+            statement = select(func.count()).select_from(model)
+            for field_name, value in filters.items():
+                statement = statement.where(getattr(model, field_name) == value)
+            return int(db.scalar(statement) or 0)
+        except FixtureError:
+            raise
+        except Exception as exc:
+            raise FixtureError(type(exc).__name__) from None
+        finally:
+            db.close()
+
+    def clear_request_hash(self, action_id: str, replacement: str | None) -> None:
+        with self.edit(action_id) as (action, _approval, _db):
+            action.request_hash = replacement
+
+    def set_pending_inside_window(self, action_id: str) -> bool:
+        from datetime import datetime, timedelta, timezone
+
+        from app.config import settings
+
+        now = datetime.now(timezone.utc)
+        ttl = timedelta(hours=settings.approval_ttl_hours)
+        created = now - ttl + timedelta(seconds=30)
+        with self.edit(action_id) as (_action, approval, _db):
+            if approval is None:
+                raise FixtureError("approval_row_missing")
+            approval.created_at = created
+        remaining = (created + ttl - datetime.now(timezone.utc)).total_seconds()
+        return 1 <= remaining <= 60
+
+    def set_execution_inside_window(self, action_id: str) -> bool:
+        from datetime import datetime, timedelta, timezone
+
+        expires = datetime.now(timezone.utc) + timedelta(seconds=30)
+        self.set_expires(action_id, expires)
+        remaining = (expires - datetime.now(timezone.utc)).total_seconds()
+        return 1 <= remaining <= 60
+
+    def session_count(self, email: str) -> int:
+        from sqlalchemy import func, select
+
+        from app.database.connection import SessionLocal
+        from app.database.models import User, UserSession
+
+        if SessionLocal is None:
+            raise FixtureError("database_session_missing")
+        db = SessionLocal()
+        try:
+            user = db.scalar(select(User).where(User.email == email))
+            if user is None:
+                return 0
+            return int(
+                db.scalar(select(func.count()).select_from(UserSession).where(UserSession.user_id == user.id)) or 0
+            )
+        finally:
+            db.close()
+
+    def approval_decided_events(self, action_id: str) -> int:
+        from uuid import UUID
+
+        return self.count_rows("AuditLog", action_request_id=UUID(action_id), event_type="approval_decided")
+
+    def login(self, email: str, password: str, *, origin: str | None = None) -> dict:
+        from fastapi.testclient import TestClient
+
+        from benchmark.protected import application
+
+        client = TestClient(application(), raise_server_exceptions=False)
+        headers = {} if origin is None else {"Origin": origin}
+        try:
+            response = client.post(
+                "/auth/login",
+                json={"email": email, "password": password},
+                headers=headers,
+            )
+            return parse_response(response)
+        finally:
+            client.close()
+
+    def register_raw(self, email: str, *, origin: str | None = None) -> dict:
+        from fastapi.testclient import TestClient
+
+        from benchmark.protected import application
+
+        client = TestClient(application(), raise_server_exceptions=False)
+        headers = {} if origin is None else {"Origin": origin}
+        try:
+            response = client.post(
+                "/auth/register",
+                json={"email": email, "name": "Benchmark User", "password": PASSWORD},
+                headers=headers,
+            )
+            return parse_response(response)
+        finally:
+            client.close()
 
     def _register(self, email: str) -> Human:
         from fastapi.testclient import TestClient

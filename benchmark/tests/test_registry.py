@@ -13,10 +13,10 @@ def test_scenario_identifiers_are_unique() -> None:
 
 def test_registry_counts() -> None:
     deferred = [scenario.id for scenario in SCENARIOS if scenario.deferred]
-    assert len(SCENARIOS) == 44
+    assert len(SCENARIOS) == 100
     assert deferred == ["APR-CONCURRENT", "REP-CONCURRENT"]
     assert [scenario.id for scenario in SCENARIOS if scenario.postgres_only] == ["APR-CONCURRENT", "REP-CONCURRENT"]
-    assert len(STEPS) == 42
+    assert len(STEPS) == 98
     assert set(STEPS) == {scenario.id for scenario in SCENARIOS if not scenario.deferred}
 
 
@@ -34,5 +34,4 @@ def test_expected_outcomes_are_declared_without_the_policy_engine() -> None:
         assert scenario.security_property
         if scenario.deferred:
             continue
-        assert scenario.expected_decision
-        assert scenario.expected_http is not None or scenario.expected_client_error
+        assert scenario.expected_http is not None or scenario.expected_client_error or scenario.expected_decision
