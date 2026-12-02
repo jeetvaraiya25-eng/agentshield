@@ -2,8 +2,10 @@
 -- until that setup is authorized. Replace the placeholders. Do not put a real
 -- password in this file.
 --
--- Use an administrative or migration connection for this script. The API then
--- uses agentshield_runtime. The migration role keeps ownership of the tables.
+-- Use the existing administrative connection for this script. The API then
+-- uses agentshield_runtime. The existing table owner and migration object
+-- creator is postgres. agentshield_migration does not exist. Do not create it
+-- and do not change default privileges for postgres.
 -- The runtime role is not a member of postgres, supabase_admin, or service_role,
 -- and it must not be granted those roles later.
 --
@@ -25,22 +27,21 @@
 --     PASSWORD 'replace-with-a-secret-manager-value';
 -- GRANT CONNECT ON DATABASE postgres TO agentshield_runtime;
 -- GRANT USAGE ON SCHEMA public TO agentshield_runtime;
--- REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 -- REVOKE CREATE ON SCHEMA public FROM agentshield_runtime;
--- REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
--- REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
 -- GRANT SELECT, INSERT, UPDATE, DELETE ON
 --     users, agents, policies, action_requests, approvals, audit_logs,
 --     agent_credentials, user_sessions, benchmark_results
 --     TO agentshield_runtime;
 -- The application assigns UUID primary keys itself, so no sequence grant is
 -- required for those keys. Do not grant sequence privileges unless a future
--- migration actually uses a sequence.
+-- migration actually uses a sequence. Do not grant these privileges with
+-- grant option. Do not revoke privileges from every table in public. PUBLIC
+-- already lacks CREATE on the schema in the inspected project, and a
+-- schema-wide revoke can affect Supabase-managed objects.
 --
--- ALTER DEFAULT PRIVILEGES FOR ROLE agentshield_migration IN SCHEMA public
---     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO agentshield_runtime;
--- ALTER DEFAULT PRIVILEGES FOR ROLE agentshield_migration IN SCHEMA public
---     REVOKE ALL ON TABLES FROM PUBLIC;
+-- A future application table created by postgres needs an explicit GRANT of
+-- the same four privileges and the runtime policy below. Do not rely on
+-- ALTER DEFAULT PRIVILEGES. There is no agentshield_migration role.
 --
 -- Repeat the following two statements for each of the nine tables. The policy
 -- name and table name change. FOR ALL covers SELECT, INSERT, UPDATE, and DELETE.

@@ -8,7 +8,7 @@ This describes the local Milestone 18 implementation. It does not establish that
 | --- | --- | --- |
 | M18-01 Test imports could load `backend/.env` before isolation | Resolved locally | Backend, SDK, and benchmark entry points set a local database and clear Supabase and Gemini before importing the application. A cloud-looking environment is replaced. libpq can still bypass the Python socket guard. |
 | M18-02 Routes other than Gemini had no rate limit | Resolved locally | Login, registration, credentials, agents, submit, execute, status, approval, mutation, read, explain, invalid credentials, invalid sessions, and missing authentication have process-local budgets. |
-| M18-03 No enforced database role, verified TLS, or production migration | Pending cloud configuration | Production rejects unverified TLS locally. Index migration `0004` is applied on the local test database. The runtime-role file is a template and has not been executed. |
+| M18-03 No enforced database role, verified TLS, or production migration | Pending cloud configuration | Production still requires `sslmode=verify-full` and now also requires the official CA path. A local administrative session-pooler handshake succeeded with that CA. The runtime role does not exist, migration `0004` is pending on Supabase, and Render has not been verified. |
 | M18-04 Execution responses could return raw simulator fields | Resolved locally | Human reads, status reads, and execute responses pass through the result allowlist. |
 | M18-05 Audit rows could disagree with the action's agent | Resolved locally | Audit reads require the action's agent to match the audit row, or no action reference. |
 | M18-06 Large bodies and high offsets | Resolved locally | Body size, argument size, and offset are capped. `X-Next-Cursor` continues past offset 10000. |
@@ -19,18 +19,18 @@ This describes the local Milestone 18 implementation. It does not establish that
 | M18-11 Database failures named the environment file | Resolved locally | The public message is `Database is not configured.` |
 | M18-12 Execution can race and is not exactly-once | Accepted documented limitation | The claim is at-most-once. A finished simulator call is not returned to `not_started` and is not retried by the SDK. |
 | M18-13 Gemini and request limits are per process | Accepted documented limitation | One Render worker is the documented deployment. Limits reset on restart and are not shared. |
-| M18-14 Dependencies were not checked against an advisory database | Unresolved | No local advisory tool or database is installed. No registry was contacted. Dependencies are not claimed to be free of vulnerabilities. |
+| M18-14 Dependencies were not checked against an advisory database | Assessed within OSV coverage | Phase 19B.1 ran six OSV audits and found no known advisories. That result does not prove the application is free of vulnerabilities. No dependency was upgraded. |
 
 ## Milestone 19 checklist
 
 Do these only after a separate approval. None of them has been done.
 
-1. Create the migration role and `agentshield_runtime` from `docs/supabase-runtime-role.sql`. Use a secret manager. Do not use the service role as `DATABASE_URL`.
+1. Create `agentshield_runtime` from `docs/supabase-runtime-role.sql` with an administrative connection. The existing table owner and migration creator is `postgres`. Do not create `agentshield_migration`. Use a secret manager. Do not use the service role as `DATABASE_URL`. Preserve the existing `API_KEY_PEPPER`.
 2. Confirm the runtime role can read and write the nine tables with forced RLS, and that it cannot create, alter, drop, or grant.
-3. Confirm `anon` and `authenticated` cannot read application tables and that the Data API stays disabled.
-4. Verify the existing cloud schema and which migrations are already applied. Confirm `0001`, `0002`, and `0003` are already represented. Apply only migrations that are genuinely pending, expected to be `0004`. Use `CREATE INDEX CONCURRENTLY` outside a transaction if that table is large. A fresh database needs a separately reviewed procedure. Do not reapply `0001` through `0003` to the existing project.
-5. Set Render to one worker. Set `ENVIRONMENT=production`, a pepper of at least 32 random characters, and a database URL whose only query parameter is `sslmode=verify-full`.
-6. Confirm the live handshake verifies the certificate chain and the pooler hostname. `sslmode=require` is not sufficient.
+3. Confirm `anon` and `authenticated` cannot read application tables and that the Data API stays disabled. Database grants alone do not prove the dashboard toggle.
+4. The existing cloud schema matches migrations `0001`, `0002`, and `0003`, and all nine tables were empty at that inspection. Apply only the pending `0004` indexes after a separate approval. Use `CREATE INDEX CONCURRENTLY` outside a transaction if a table is no longer empty. Do not reapply `0001` through `0003`.
+5. Set Render to one worker and Python `3.14.8` with `PYTHON_VERSION`. Set `ENVIRONMENT=production`, the existing pepper, and a database URL whose only query parameter is `sslmode=verify-full`. Set `PGSSLROOTCERT` to the absolute path of the official `prod-ca-2021.crt` secret file. Do not use `sslmode=require` or `PGSSLROOTCERT=system`.
+6. Repeat the verified handshake from Render. The local administrative check does not verify Render or the future runtime role. The session pooler ignores startup timeout options. The application sets and confirms the 10-second statement timeout and 3-second lock timeout on each PostgreSQL connection and checkout.
 7. Deploy the Next.js app as a same-origin proxy. Forward each `Set-Cookie` separately. After refresh, read `agentshield_csrf` and send `X-CSRF-Token`. Keep the session cookie HttpOnly.
 8. Exercise registration, login, refresh, logout, CSRF rejection, and an agent mutation in a browser.
 9. Point the platform health check at `/health` and treat it as liveness only.

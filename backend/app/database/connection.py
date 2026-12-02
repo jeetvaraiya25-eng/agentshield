@@ -8,13 +8,21 @@ session will get a clear error until the variable is set.
 from collections.abc import Generator
 
 from fastapi import HTTPException, status
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DisconnectionError, SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 from app.database.diagnostics import category, note, sqlstate
+from app.security.production import trusted_root_certificate
+
+
+class PostgresSessionTimeoutError(RuntimeError):
+    """Raised when PostgreSQL session timeouts cannot be set or confirmed."""
+
+    def __init__(self) -> None:
+        super().__init__("postgres_session_timeout_rejected")
 
 
 class Base(DeclarativeBase):
@@ -46,14 +54,81 @@ def postgres_connect_args() -> dict[str, object]:
     # development and the benchmark NullPool path do not set this.
     if settings.environment.strip().lower() == "production":
         args["sslmode"] = "verify-full"
+        root = trusted_root_certificate()
+        if root is not None:
+            args["sslrootcert"] = root
     return args
+
+
+def _timeout_milliseconds() -> tuple[str, str]:
+    """Return validated millisecond values. These are not taken from user text."""
+    statement = int(settings.db_statement_timeout_seconds) * 1000
+    lock = int(settings.db_lock_timeout_seconds) * 1000
+    if statement < 1000 or statement > 60000 or lock < 1000 or lock > 30000:
+        raise PostgresSessionTimeoutError
+    return str(statement), str(lock)
+
+
+def _shown_timeout_matches(shown: object, milliseconds: str) -> bool:
+    text = str(shown).strip()
+    expected = int(milliseconds)
+    try:
+        if text.endswith("ms"):
+            actual = int(float(text[:-2]))
+        elif text.endswith("min"):
+            actual = int(float(text[:-3]) * 60000)
+        elif text.endswith("s"):
+            actual = int(float(text[:-1]) * 1000)
+        else:
+            actual = int(text)
+    except ValueError:
+        return False
+    return actual == expected
+
+
+def apply_postgres_session_timeouts(connection) -> None:
+    """Set session timeouts and confirm them without leaving a transaction open."""
+    from psycopg.pq import TransactionStatus
+
+    statement, lock = _timeout_milliseconds()
+    previous = connection.autocommit
+    try:
+        if connection.info.transaction_status != TransactionStatus.IDLE:
+            connection.rollback()
+        connection.autocommit = True
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT set_config('statement_timeout', %s, false), set_config('lock_timeout', %s, false)",
+                (statement, lock),
+            )
+            cursor.execute("SELECT current_setting('statement_timeout'), current_setting('lock_timeout')")
+            shown = cursor.fetchone()
+    except PostgresSessionTimeoutError:
+        raise
+    except Exception:
+        raise PostgresSessionTimeoutError from None
+    finally:
+        connection.autocommit = previous
+    if shown is None or not _shown_timeout_matches(shown[0], statement) or not _shown_timeout_matches(shown[1], lock):
+        raise PostgresSessionTimeoutError
+
+
+def _on_postgres_connect(dbapi_connection, _connection_record) -> None:
+    apply_postgres_session_timeouts(dbapi_connection)
+
+
+def _on_postgres_checkout(dbapi_connection, _connection_record, _connection_proxy) -> None:
+    try:
+        apply_postgres_session_timeouts(dbapi_connection)
+    except PostgresSessionTimeoutError:
+        raise DisconnectionError("postgres_session_timeout_rejected") from None
 
 
 def engine_for_url(url: str) -> Engine:
     """Build an engine without connecting. PostgreSQL gets the configured pool."""
     if url.startswith("sqlite"):
         return create_engine(url, pool_pre_ping=True)
-    return create_engine(
+    engine = create_engine(
         url,
         pool_pre_ping=True,
         pool_size=settings.db_pool_size,
@@ -62,6 +137,9 @@ def engine_for_url(url: str) -> Engine:
         pool_recycle=settings.db_pool_recycle_seconds,
         connect_args=postgres_connect_args(),
     )
+    event.listen(engine, "connect", _on_postgres_connect)
+    event.listen(engine, "checkout", _on_postgres_checkout)
+    return engine
 
 
 def _make_engine() -> Engine | None:

@@ -3,13 +3,26 @@
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy.exc import DisconnectionError
 
 from app.config import Settings
-from app.database.connection import engine_for_url, postgres_connect_args
+from app.database.connection import (
+    PostgresSessionTimeoutError,
+    _on_postgres_checkout,
+    engine_for_url,
+    postgres_connect_args,
+)
 from app.main import app, documentation_urls
-from app.security.production import ProductionConfigurationError, validate_production
+from app.security.production import ProductionConfigurationError, trusted_root_certificate, validate_production
 
 client = TestClient(app)
+
+
+def _root_file(tmp_path, monkeypatch, name="prod-ca.crt"):
+    path = tmp_path / name
+    path.write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", encoding="utf-8")
+    monkeypatch.setenv("PGSSLROOTCERT", str(path))
+    return path
 
 
 class _Candidate:
@@ -25,7 +38,7 @@ class _Candidate:
             setattr(self, key, value)
 
 
-def test_unsafe_production_values_fail_closed_without_connecting(monkeypatch):
+def test_unsafe_production_values_fail_closed_without_connecting(monkeypatch, tmp_path):
     calls = {"engine": 0}
 
     def refuse(*_args, **_kwargs):
@@ -86,6 +99,36 @@ def test_unsafe_production_values_fail_closed_without_connecting(monkeypatch):
     messages = [str(item.get("msg", "")) for item in raised.value.errors()]
     assert any(message.startswith("Value error, production_") or message.startswith("production_") for message in messages)
     monkeypatch.delenv("REQUEST_LIMIT_PROFILE", raising=False)
+    monkeypatch.delenv("PGSSLROOTCERT", raising=False)
+    try:
+        validate_production(_Candidate())
+    except ProductionConfigurationError as exc:
+        assert exc.code == "production_tls_rejected"
+        assert "fictional-password" not in exc.code
+    else:
+        raise AssertionError("production was accepted without a trusted CA file")
+    monkeypatch.setenv("PGSSLROOTCERT", "system")
+    with pytest.raises(ProductionConfigurationError) as system_store:
+        validate_production(_Candidate())
+    assert system_store.value.code == "production_tls_rejected"
+    monkeypatch.setenv("PGSSLROOTCERT", "prod-ca.crt")
+    with pytest.raises(ProductionConfigurationError):
+        validate_production(_Candidate())
+    root = _root_file(tmp_path, monkeypatch)
+    with pytest.raises(ProductionConfigurationError) as url_root:
+        validate_production(
+            _Candidate(
+                database_url=(
+                    "postgresql://app:fictional-password@db.example.invalid:5432/postgres"
+                    "?sslmode=verify-full&sslrootcert=/tmp/rejected.crt"
+                )
+            )
+        )
+    assert url_root.value.code == "production_tls_rejected"
+    assert "rejected.crt" not in url_root.value.code
+    assert str(root) not in url_root.value.code
+    validate_production(_Candidate())
+    assert trusted_root_certificate() == str(root)
     secret_url = "postgresql+psycopg://app:fictional-password@db.example.invalid:5432/postgres?sslmode=require"
     with pytest.raises(ValidationError) as hidden:
         Settings(
@@ -124,14 +167,21 @@ def test_unsafe_production_values_fail_closed_without_connecting(monkeypatch):
     assert calls["engine"] == 0
 
 
-def test_postgres_pool_defaults_do_not_apply_to_sqlite(monkeypatch):
+def test_postgres_pool_defaults_do_not_apply_to_sqlite(monkeypatch, tmp_path):
     assert postgres_connect_args()["connect_timeout"] == 5
     assert postgres_connect_args()["options"] == "-c statement_timeout=10000 -c lock_timeout=3000"
     assert "sslmode" not in postgres_connect_args()
+    assert "sslrootcert" not in postgres_connect_args()
     from app.config import settings
 
     monkeypatch.setattr(settings, "environment", "production")
     assert postgres_connect_args()["sslmode"] == "verify-full"
+    assert "sslrootcert" not in postgres_connect_args()
+    root = _root_file(tmp_path, monkeypatch)
+    secured = postgres_connect_args()
+    assert secured["sslmode"] == "verify-full"
+    assert secured["sslrootcert"] == str(root)
+    assert "sslrootcert" not in secured["options"]
     engine = engine_for_url(
         "postgresql+psycopg://app:fictional-password@127.0.0.1:5433/agentshield_test?sslmode=verify-full"
     )
@@ -140,7 +190,76 @@ def test_postgres_pool_defaults_do_not_apply_to_sqlite(monkeypatch):
     engine.dispose()
     sqlite_engine = engine_for_url("sqlite+pysqlite:///:memory:")
     assert type(sqlite_engine.pool).__name__ != "QueuePool"
+    with sqlite_engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT 1").scalar() == 1
     sqlite_engine.dispose()
+
+
+def test_timeout_initialization_failure_does_not_reveal_credentials():
+    class _Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, *_args):
+            raise RuntimeError("postgresql://app:fictional-password@db.example.invalid/postgres")
+
+    class _Connection:
+        autocommit = False
+
+        class info:
+            from psycopg.pq import TransactionStatus
+
+            transaction_status = TransactionStatus.IDLE
+
+        def cursor(self):
+            return _Cursor()
+
+        def rollback(self):
+            return None
+
+    with pytest.raises(PostgresSessionTimeoutError) as raised:
+        from app.database.connection import apply_postgres_session_timeouts
+
+        apply_postgres_session_timeouts(_Connection())
+    assert str(raised.value) == "postgres_session_timeout_rejected"
+    assert "fictional-password" not in str(raised.value)
+    with pytest.raises(DisconnectionError) as checkout:
+        _on_postgres_checkout(_Connection(), None, None)
+    assert str(checkout.value) == "postgres_session_timeout_rejected"
+    assert "fictional-password" not in str(checkout.value)
+
+    class _MismatchCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, *_args):
+            return None
+
+        def fetchone(self):
+            return ("1s", "1s")
+
+    class _Mismatch:
+        autocommit = False
+
+        class info:
+            from psycopg.pq import TransactionStatus
+
+            transaction_status = TransactionStatus.IDLE
+
+        def cursor(self):
+            return _MismatchCursor()
+
+    with pytest.raises(PostgresSessionTimeoutError) as mismatch:
+        from app.database.connection import apply_postgres_session_timeouts
+
+        apply_postgres_session_timeouts(_Mismatch())
+    assert str(mismatch.value) == "postgres_session_timeout_rejected"
 
 
 def test_documentation_and_security_headers():

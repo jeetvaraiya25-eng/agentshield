@@ -253,10 +253,13 @@ def test_login_replaces_only_that_users_sessions():
     assert other_account["name"] == "Unaffected User"
 
 
-def test_samesite_none_requires_secure_cookies(monkeypatch):
+def test_samesite_none_requires_secure_cookies(monkeypatch, tmp_path):
     with pytest.raises(ValidationError):
         Settings(cookie_samesite="none", environment="development")
     monkeypatch.delenv("REQUEST_LIMIT_PROFILE", raising=False)
+    certificate = tmp_path / "prod-ca.crt"
+    certificate.write_text("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", encoding="utf-8")
+    monkeypatch.setenv("PGSSLROOTCERT", str(certificate))
     configured = Settings(
         cookie_samesite="none",
         environment="production",

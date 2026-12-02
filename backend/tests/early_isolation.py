@@ -18,7 +18,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 PEPPER = "test-pepper-not-a-secret"
-_POSTGRES_FILES = {"test_postgres_integration.py", "test_sdk_postgres.py"}
+_POSTGRES_FILES = {
+    "test_postgres_integration.py",
+    "test_postgres_session_timeouts.py",
+    "test_sdk_postgres.py",
+}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _APPLIED = False
 _ALLOW_POSTGRES = False

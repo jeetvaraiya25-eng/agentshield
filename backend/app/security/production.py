@@ -7,6 +7,7 @@ they do not include the rejected secret or connection string in the error.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 _TEST_PEPPERS = {
@@ -33,10 +34,33 @@ def validate_production(settings) -> None:
     if os.environ.get("REQUEST_LIMIT_PROFILE") == "test":
         raise ProductionConfigurationError("production_rate_profile_rejected")
     _require_verified_tls(str(getattr(settings, "database_url", "")))
+    if trusted_root_certificate() is None:
+        raise ProductionConfigurationError("production_tls_rejected")
     _require_explicit_origins(str(getattr(settings, "cors_origins", "")))
     choice = str(getattr(settings, "cookie_samesite", "")).strip().lower()
     if choice not in {"lax", "strict", "none"}:
         raise ProductionConfigurationError("production_cookie_rejected")
+
+
+def trusted_root_certificate() -> str | None:
+    """Return the absolute PGSSLROOTCERT path, or None when it is not usable.
+
+    ``system`` is rejected because the operating-system store did not verify the
+    Supabase pooler. The database URL is not consulted.
+    """
+    raw = os.environ.get("PGSSLROOTCERT", "").strip()
+    if not raw or raw.lower() == "system" or "://" in raw or any(character in raw for character in "\n\r\x00"):
+        return None
+    path = Path(raw)
+    if not path.is_absolute() or not path.is_file():
+        return None
+    try:
+        header = path.read_text(encoding="utf-8", errors="replace")[:4096]
+    except OSError:
+        return None
+    if "-----BEGIN CERTIFICATE-----" not in header:
+        return None
+    return str(path)
 
 
 def _require_verified_tls(url: str) -> None:
