@@ -104,13 +104,15 @@ export function backendPath(requestUrl) {
     if (routes.length !== 1) throw new ProxyError(400, "The API route was rejected.");
     segments = validatedSegments(routes[0]);
   } else {
-    if (routes.length !== 0) throw new ProxyError(400, "The API route was rejected.");
     if (raw !== "/api" && !raw.startsWith("/api/")) throw new ProxyError(404, "The API route was not found.");
     if (raw.includes("%") || raw.includes("\\") || raw.includes("//")) {
       throw new ProxyError(400, "The API route was rejected.");
     }
-    const rest = raw.slice("/api".length) || "/";
-    segments = validatedSegments(rest.split("/").filter(Boolean).join("/"));
+    const fromPath = (raw.slice("/api".length) || "/").split("/").filter(Boolean).join("/");
+    // A rewrite may leave this pathname in place and also append the same
+    // route as a query value. Any different value would select another endpoint.
+    if (routes.some((route) => route !== fromPath)) throw new ProxyError(400, "The API route was rejected.");
+    segments = validatedSegments(fromPath);
   }
   return `/${segments.join("/")}${query ? `?${query}` : ""}`;
 }

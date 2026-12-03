@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import handler from "../api/index.js";
 import { backendPath, cookieForFrontend, productionOrigin, proxyRequest } from "../server/proxy.mjs";
-import { emulateIncomingRoute } from "../server/routing.mjs";
+import { echoedPublicUrl, emulateIncomingRoute } from "../server/routing.mjs";
 import { FUNCTION_MAX_DURATION_SECONDS } from "../server/timeouts.mjs";
 
 test("unsafe paths and destinations are rejected", () => {
@@ -135,6 +135,58 @@ test("the documented rewrite keeps the captured API path ahead of the SPA fallba
   assert.equal(emulateIncomingRoute(routed.pathname).route, "auth/login");
   assert.equal(backendPath(routed.href).startsWith("/auth/login?"), true);
   assert.equal(backendPath(routed.href).includes("/secret"), false);
+});
+
+test("a public path keeps its endpoint when the rewrite echoes that same path", async () => {
+  assert.equal(backendPath(echoedPublicUrl("/api/health")), "/health");
+  assert.equal(backendPath(echoedPublicUrl("/api/dashboard")), "/dashboard");
+  assert.equal(backendPath(echoedPublicUrl("/api/agents")), "/agents");
+  assert.equal(backendPath(echoedPublicUrl("/api/approvals")), "/approvals");
+  assert.equal(backendPath(echoedPublicUrl("/api/audit-logs")), "/audit-logs");
+  assert.equal(
+    backendPath(echoedPublicUrl("/api/approvals", "?status=pending&status=closed&limit=50&cursor=abc")),
+    "/approvals?status=pending&status=closed&limit=50&cursor=abc",
+  );
+  assert.equal(backendPath(echoedPublicUrl("/api/actions/action-1/explain")), "/actions/action-1/explain");
+  assert.equal(
+    backendPath("http://browser.example/api/health?__agentshield_route=health&__agentshield_route=health"),
+    "/health",
+  );
+  assert.throws(() => backendPath(echoedPublicUrl("/api/not-a-route")), (error) => error.status === 404);
+  assert.throws(() => backendPath(echoedPublicUrl("/api/health", "?__agentshield_route=dashboard")), (error) => error.status === 400);
+  assert.throws(() => backendPath("http://browser.example/api/health?__agentshield_route=health&__agentshield_route=dashboard"));
+  assert.throws(() => backendPath("http://browser.example/api/index?__agentshield_route=health&__agentshield_route=health"));
+  let calls = 0;
+  const response = await proxyRequest(new Request(echoedPublicUrl("/api/actions/action-1/explain"), { method: "POST" }), {
+    origin: "https://api.example.com",
+    fetchImpl: async (url, init) => {
+      calls += 1;
+      assert.equal(url, "https://api.example.com/actions/action-1/explain");
+      assert.equal(init.method, "POST");
+      assert.equal(init.body, undefined);
+      return new Response(JSON.stringify({ explanation_source: "deterministic_fallback" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const blocked = await proxyRequest(new Request(echoedPublicUrl("/api/health", "?__agentshield_route=dashboard")), {
+    origin: "https://api.example.com",
+    fetchImpl: async () => {
+      throw new Error("the conflicting route reached the upstream");
+    },
+  });
+  assert.equal(blocked.status, 400);
+  const method = await proxyRequest(new Request(echoedPublicUrl("/api/health"), { method: "PUT" }), {
+    origin: "https://api.example.com",
+    fetchImpl: async () => {
+      throw new Error("the unsupported method reached the upstream");
+    },
+  });
+  assert.equal(method.status, 405);
 });
 
 test("the handler export forwards nested routes and separate cookies to the fixed origin", async () => {
