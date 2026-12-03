@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Layout from "../components/Layout.jsx";
-import { api, ApiError } from "../services/api.js";
-import { formatAppHash, parseAppHash } from "../services/navigation.js";
+import { Button, Icon } from "../components/Ui.jsx";
+import AuthScreen, { ConnectionScreen } from "../public/AuthScreen.jsx";
+import LandingPage from "../public/LandingPage.jsx";
+import { ApiError, api } from "../services/api.js";
+import { formatAppHash, parseAppHash, publicRouteSkipsSession } from "../services/navigation.js";
 import { ActionDetailPage, ActionsPage } from "./actions.jsx";
 import { ApprovalsPage } from "./approvals.jsx";
 import { AuditPage } from "./audit.jsx";
@@ -15,125 +18,10 @@ import {
   DashboardPage,
   SettingsPage,
 } from "./pages.jsx";
-import { Button, Icon } from "../components/Ui.jsx";
 
 function loadSavedThemeMode() {
   const savedTheme = window.localStorage.getItem("agentshield-theme");
-  return ["light", "dark", "system"].includes(savedTheme) ? savedTheme : "light";
-}
-
-function LoginPage({ onAuthenticated }) {
-  const [mode, setMode] = useState("login");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      if (mode === "register" && password.length < 8) {
-        setError("Password must be at least 8 characters.");
-        return;
-      }
-      const session =
-        mode === "login"
-          ? await api.login({ email, password })
-          : await api.register({ email, name, password });
-      onAuthenticated(session.user);
-    } catch (requestError) {
-      if (requestError?.waking) {
-        setError("The service may be waking up. Nothing was submitted. Wait a moment and try again.");
-      } else if (requestError?.status === 401) {
-        setError("The email or password was not accepted.");
-      } else if (requestError?.uncertain) {
-        setError("The service did not confirm the result. Check the current record before deciding again. Nothing has been marked successful or failed.");
-      } else {
-        setError(requestError.message || "Sign in failed.");
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="auth-page">
-      <div className="auth-brand">
-        <span className="brand-mark"><Icon name="shield" size={20} /></span>
-        <span>AgentShield</span>
-      </div>
-      <div className="auth-card">
-        <div className="auth-icon"><Icon name="shield" size={22} /></div>
-        <h1>{mode === "login" ? "Welcome back" : "Create your account"}</h1>
-        <p className="auth-description">
-          {mode === "login"
-            ? "Sign in to review what your agents tried to do."
-            : "Create a secure workspace for your agents."}
-        </p>
-        <form className="form-stack" onSubmit={submit}>
-          {mode === "register" && (
-            <label className="field">
-              <span>Your name</span>
-              <input autoComplete="name" onChange={(event) => setName(event.target.value)} required value={name} />
-            </label>
-          )}
-          <label className="field">
-            <span>Email address</span>
-            <input autoComplete="email" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              minLength={mode === "register" ? 8 : 1}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-          </label>
-          {error && <div className="inline-error" role="alert">{error}</div>}
-          <Button className="auth-submit" disabled={busy} type="submit">
-            {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
-          </Button>
-        </form>
-        <p className="auth-switch">
-          {mode === "login" ? "New to AgentShield?" : "Already have an account?"}{" "}
-          <button
-            onClick={() => {
-              setMode(mode === "login" ? "register" : "login");
-              setError("");
-            }}
-            type="button"
-          >
-            {mode === "login" ? "Create an account" : "Sign in"}
-          </button>
-        </p>
-      </div>
-      <div className="auth-footer"><Icon name="shield" size={14} /> Your session uses secure HttpOnly cookies.</div>
-    </div>
-  );
-}
-
-function ConnectionError({ error, onRetry }) {
-  return (
-    <div className="connection-page">
-      <div className="auth-brand">
-        <span className="brand-mark"><Icon name="shield" size={20} /></span>
-        <span>AgentShield</span>
-      </div>
-      <div className="connection-card">
-        <div className="error-icon"><Icon name="alert" size={22} /></div>
-        <h1>Can’t connect to AgentShield</h1>
-        <p>{error?.waking ? "The service may be waking up. Wait a moment and try again." : error?.uncertain ? "The API outcome is uncertain." : error?.message || "The API could not be reached."}</p>
-        <p className="connection-url">The dashboard uses the same-origin API route.</p>
-        <Button onClick={onRetry}><Icon name="refresh" size={16} /> Try again</Button>
-      </div>
-    </div>
-  );
+  return ["light", "dark", "system"].includes(savedTheme) ? savedTheme : "dark";
 }
 
 export default function App() {
@@ -141,28 +29,47 @@ export default function App() {
   const [systemPrefersDark, setSystemPrefersDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
-  const [authState, setAuthState] = useState({ status: "checking", user: null, error: null });
-  const [agentCount, setAgentCount] = useState(null);
   const initialRoute = parseAppHash(window.location.hash);
+  const [authState, setAuthState] = useState(() => (
+    publicRouteSkipsSession(initialRoute.page)
+      ? { status: "public", user: null, error: null }
+      : { status: "checking", user: null, error: null }
+  ));
+  const [agentCount, setAgentCount] = useState(null);
   const [activePage, setActivePage] = useState(initialRoute.page);
+  const [section, setSection] = useState(initialRoute.section || "");
   const [selectedAgentId, setSelectedAgentId] = useState(initialRoute.agentId);
   const [selectedActionId, setSelectedActionId] = useState(initialRoute.actionId);
   const [addAgentOpen, setAddAgentOpen] = useState(false);
   const [dataRevision, setDataRevision] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [checkCount, setCheckCount] = useState(0);
+  const [settingsTarget, setSettingsTarget] = useState(null);
+  const skipProbe = useRef(false);
 
   const theme = themeMode === "system" ? (systemPrefersDark ? "dark" : "light") : themeMode;
+  const needsSession = !publicRouteSkipsSession(activePage);
+
+  useLayoutEffect(() => {
+    document.body.dataset.surface = needsSession ? "console" : "public";
+    document.body.dataset.theme = theme;
+  }, [needsSession, theme]);
 
   useEffect(() => {
+    if (!needsSession) return undefined;
+    if (skipProbe.current) {
+      skipProbe.current = false;
+      return undefined;
+    }
     let active = true;
-    setAuthState((current) => ({ ...current, status: "checking" }));
+    setAuthState((current) => (
+      current.status === "authenticated" ? current : { status: "checking", user: null, error: null }
+    ));
     api.dashboard().then(
       (data) => {
-        if (active) {
-          setAgentCount(data?.agents?.total ?? null);
-          setAuthState({ status: "authenticated", user: null, error: null });
-        }
+        if (!active) return;
+        setAgentCount(data?.agents?.total ?? null);
+        setAuthState((current) => ({ status: "authenticated", user: current.user, error: null }));
       },
       (error) => {
         if (!active) return;
@@ -176,7 +83,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [checkCount]);
+  }, [checkCount, needsSession]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -195,14 +102,27 @@ export default function App() {
       page: route.page,
       agentId: route.agentId || "",
       actionId: route.actionId || "",
+      section: route.section || "",
     };
     setActivePage(next.page);
     setSelectedAgentId(next.agentId);
     setSelectedActionId(next.actionId);
+    setSection(next.section);
+    setMobileMenuOpen(false);
     const hash = formatAppHash(next);
     if (window.location.hash !== hash) {
       if (replace) window.history.replaceState(null, "", hash);
       else window.history.pushState(null, "", hash);
+    } else if (next.page === "home") {
+      const node = next.section ? document.getElementById(next.section) : null;
+      if (!node) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      } else {
+        const nav = document.querySelector(".public-nav");
+        const offset = (nav?.offsetHeight || 76) + 20;
+        const top = Math.max(0, node.getBoundingClientRect().top + window.scrollY - offset);
+        window.scrollTo({ top, behavior: "auto" });
+      }
     }
   }
 
@@ -212,10 +132,11 @@ export default function App() {
       setActivePage(route.page);
       setSelectedAgentId(route.agentId);
       setSelectedActionId(route.actionId);
+      setSection(route.section || "");
     }
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
-    if (!window.location.hash) openRoute({ page: "overview" }, true);
+    if (!window.location.hash) openRoute({ page: "home" }, true);
     return () => {
       window.removeEventListener("hashchange", sync);
       window.removeEventListener("popstate", sync);
@@ -223,28 +144,63 @@ export default function App() {
   }, []);
 
   function handleAuthenticated(user) {
+    const route = parseAppHash(window.location.hash);
+    if (publicRouteSkipsSession(route.page)) skipProbe.current = true;
     setAuthState({ status: "authenticated", user, error: null });
-    setAgentCount(null);
+    if (publicRouteSkipsSession(route.page)) openRoute({ page: "overview" });
   }
 
   async function handleLogout() {
     await api.logout();
-    setAuthState({ status: "anonymous", user: null, error: null });
-    openRoute({ page: "overview" });
+    setAuthState({ status: "public", user: null, error: null });
+    openRoute({ page: "home" });
   }
 
-  if (authState.status === "checking") {
-    return <div className="boot-screen"><span className="brand-mark"><Icon name="shield" size={20} /></span> Connecting securely…</div>;
+  function toggleTheme() {
+    setThemeMode(theme === "light" ? "dark" : "light");
+  }
+
+  if (activePage === "home") {
+    return (
+      <div className="public-site" data-theme={theme}>
+        <LandingPage onNavigate={openRoute} onToggleTheme={toggleTheme} section={section} theme={theme} />
+      </div>
+    );
+  }
+
+  if (activePage === "login" || activePage === "register") {
+    return (
+      <AuthScreen
+        initialMode={activePage}
+        onAuthenticated={handleAuthenticated}
+        onNavigate={openRoute}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+      />
+    );
+  }
+
+  if (authState.status === "checking" || authState.status === "public") {
+    return <div className="boot-screen" data-theme={theme}>Checking the session…</div>;
   }
   if (authState.status === "unavailable") {
-    return <ConnectionError error={authState.error} onRetry={() => setCheckCount((value) => value + 1)} />;
+    return <ConnectionScreen error={authState.error} onNavigate={openRoute} onRetry={() => setCheckCount((value) => value + 1)} theme={theme} />;
   }
   if (authState.status === "anonymous") {
-    return <LoginPage onAuthenticated={handleAuthenticated} />;
+    return (
+      <AuthScreen
+        initialMode="login"
+        lockMode
+        onAuthenticated={handleAuthenticated}
+        onNavigate={openRoute}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+      />
+    );
   }
 
   const headerActions =
-    activePage === "overview" || activePage === "agents" || activePage === "agent-detail" ? (
+    activePage === "agents" || activePage === "agent-detail" ? (
       <Button onClick={() => setAddAgentOpen(true)} size="sm">
         <Icon name="plus" size={15} />
         Add agent
@@ -256,8 +212,11 @@ export default function App() {
     page = (
       <AgentsPage
         key={`agents-${dataRevision}`}
-        onManageAgent={(agentId) => openRoute({ page: "agent-detail", agentId })}
+        onAddAgent={() => setAddAgentOpen(true)}
         onAgentCount={setAgentCount}
+        onManageAgent={(agentId) => openRoute({ page: "agent-detail", agentId })}
+        onOpenPolicies={() => openRoute({ page: "policies" })}
+        onOpenSdk={() => openRoute({ page: "developers" })}
         revision={dataRevision}
       />
     );
@@ -275,6 +234,7 @@ export default function App() {
     page = (
       <PoliciesPage
         agentId={selectedAgentId}
+        onOpenAgents={() => openRoute({ page: "agents" })}
         onSelectAgent={(agentId) => openRoute({ page: "policies", agentId })}
         revision={dataRevision}
       />
@@ -286,6 +246,7 @@ export default function App() {
       <ActionsPage
         agentId={selectedAgentId}
         onOpenAction={(actionId) => openRoute({ page: "action-detail", actionId })}
+        onOpenAgents={() => openRoute({ page: "agents" })}
         onSelectAgent={(agentId) => openRoute({ page: "actions", agentId })}
         revision={dataRevision}
       />
@@ -297,10 +258,11 @@ export default function App() {
   } else if (activePage === "evaluation") {
     page = <EvaluationPage />;
   } else if (activePage === "developers") {
-    page = <DevelopersPage />;
+    page = <DevelopersPage onOpenAgents={() => openRoute({ page: "agents" })} />;
   } else if (activePage === "settings") {
     page = (
       <SettingsPage
+        focusTarget={settingsTarget}
         onLogout={handleLogout}
         onThemeChange={setThemeMode}
         themeMode={themeMode}
@@ -311,7 +273,9 @@ export default function App() {
     page = (
       <DashboardPage
         key={`overview-${dataRevision}`}
+        onAddAgent={() => setAddAgentOpen(true)}
         onAgentCount={setAgentCount}
+        onOpenAgents={() => openRoute({ page: "agents" })}
         onViewActivity={() => openRoute({ page: "audit" })}
         revision={dataRevision}
       />
@@ -326,8 +290,13 @@ export default function App() {
         headerActions={headerActions}
         mobileMenuOpen={mobileMenuOpen}
         onNavigate={(page) => openRoute({ page })}
+        onLogout={handleLogout}
+        onOpenSettings={(section) => {
+          openRoute({ page: "settings" });
+          setSettingsTarget({ section, nonce: Date.now() });
+        }}
         onToggleMenu={() => setMobileMenuOpen((open) => !open)}
-        onToggleTheme={() => setThemeMode(theme === "light" ? "dark" : "light")}
+        onToggleTheme={toggleTheme}
         theme={theme}
       >
         {page}

@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 const iconPaths = {
   overview: (
@@ -127,6 +127,12 @@ const iconPaths = {
       <path d="M12 9v4m0 3h.01" />
     </>
   ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </>
+  ),
   shield: (
     <>
       <path d="M12 3 19 6v5c0 4.4-2.8 8.2-7 10-4.2-1.8-7-5.6-7-10V6l7-3Z" />
@@ -155,6 +161,60 @@ export function Icon({ name, size = 20, className = "" }) {
   );
 }
 
+export function AgentPicker({ agents, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const selected = agents.find((agent) => agent.id === value);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointer(event) {
+      if (!root.current?.contains(event.target)) setOpen(false);
+    }
+    function onKey(event) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function choose(next) {
+    onChange(next);
+    setOpen(false);
+  }
+
+  return (
+    <div className={`agent-picker${open ? " is-open" : ""}`} ref={root}>
+      <button
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className="agent-picker-button"
+        onClick={() => setOpen((current) => !current)}
+        type="button"
+      >
+        <Icon name="agents" size={16} />
+        <span>{selected?.name || "Select an agent"}</span>
+      </button>
+      {open && (
+        <ul className="agent-picker-menu" role="listbox">
+          <li>
+            <button aria-selected={!value} onClick={() => choose("")} role="option" type="button">Select an agent</button>
+          </li>
+          {agents.map((agent) => (
+            <li key={agent.id}>
+              <button aria-selected={value === agent.id} onClick={() => choose(agent.id)} role="option" type="button">{agent.name}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Button({ children, variant = "primary", size = "md", className = "", ...props }) {
   return (
     <button className={`button button-${variant} button-${size} ${className}`} {...props}>
@@ -176,11 +236,11 @@ export function PageHeading({ eyebrow, title, description, actions }) {
   );
 }
 
-export function Panel({ title, description, actions, children, className = "" }) {
+export function Panel({ title, description, actions, children, className = "", headingId }) {
   return (
     <section className={`panel ${className}`}>
       {(title || actions) && (
-        <div className="panel-heading">
+        <div className="panel-heading" id={headingId}>
           <div>
             {title && <h2>{title}</h2>}
             {description && <p>{description}</p>}
@@ -231,9 +291,9 @@ export function StatCard({ label, value, detail, icon, tone = "blue" }) {
   );
 }
 
-export function EmptyState({ icon = "search", title, description, action }) {
+export function EmptyState({ icon = "search", title, description, action, className = "" }) {
   return (
-    <div className="empty-state">
+    <div className={`empty-state ${className}`}>
       <div className="empty-icon">
         <Icon name={icon} size={23} />
       </div>

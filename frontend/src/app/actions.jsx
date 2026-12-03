@@ -1,28 +1,34 @@
 import React, { useState } from "react";
-import { Button, EmptyState, ErrorState, formatDate, getErrorMessage, LoadingState, PageHeading, Panel } from "../components/Ui.jsx";
+import { AgentPicker, Button, EmptyState, ErrorState, formatDate, getErrorMessage, Icon, LoadingState, PageHeading, Panel } from "../components/Ui.jsx";
 import { api } from "../services/api.js";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
 import { actionStateView, executionCopy, explanationSourceLabel, humanize, safeJson } from "../services/records.js";
 import { usePagedList } from "./paging.jsx";
 
-export function ActionsPage({ agentId, onSelectAgent, onOpenAction, revision = 0 }) {
+export function ActionsPage({ agentId, onOpenAgents, onSelectAgent, onOpenAction, revision = 0 }) {
   const agents = usePagedList(`agents:${revision}`, (cursor) => api.listAgents({ limit: PAGE_SIZE, cursor: cursor || undefined }));
   const actions = usePagedList(`${agentId}:${revision}`, (cursor) =>
     agentId ? api.listActions(agentId, { limit: PAGE_SIZE, cursor: cursor || undefined }) : Promise.resolve({ items: [], page: { total: 0, nextCursor: null } }),
   );
   return (
     <div className="page-content">
-      <PageHeading description="Actions are listed for one agent. A policy decision is not an execution result." title="Actions" />
-      <p className="settings-note">The human API has no single list of every action. This page uses GET /actions/agent/{"{agent_id}"}. A timed-out request is uncertain and is not shown as a failed execution.</p>
+      <PageHeading description="Monitor your agents' actions and execution outcomes." title="Actions" />
       <label className="field">
         <span>Agent</span>
-        <select onChange={(event) => onSelectAgent(event.target.value)} value={agentId}>
-          <option value="">Select an agent</option>
-          {agents.items.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-        </select>
+        <AgentPicker agents={agents.items} onChange={onSelectAgent} value={agentId} />
       </label>
       {agents.page?.nextCursor && <Button onClick={agents.more} size="sm" type="button" variant="secondary">Load more agents</Button>}
-      {!agentId ? <Panel><EmptyState description="Choose an agent to load its action history." icon="activity" title="No agent selected" /></Panel>
+      {!agentId ? (
+        <Panel className="picker-empty">
+          <EmptyState
+            action={!agents.loading && agents.page?.total === 0 ? <Button onClick={onOpenAgents} type="button">Go to Agents</Button> : null}
+            className="is-agents"
+            description="Select an agent to explore its action history and security decisions."
+            icon="activity"
+            title="No agent selected"
+          />
+        </Panel>
+      )
         : actions.loading ? <LoadingState label="Loading actions…" />
           : actions.error && !actions.items.length ? <ErrorState error={actions.error} onRetry={actions.refresh} />
             : (
@@ -57,6 +63,18 @@ export function ActionsPage({ agentId, onSelectAgent, onOpenAction, revision = 0
                 ) : <EmptyState description="This agent has no stored action requests." icon="activity" title="No actions" />}
               </Panel>
             )}
+      <section className="guide">
+        <h2>Understanding actions</h2>
+        <div className="guide-cards">
+          <article className="is-info"><Icon name="shield" size={18} /><strong>Policy decision</strong><span>Whether an action is allowed, blocked or requires approval.</span></article>
+          <article className="is-info"><Icon name="agents" size={18} /><strong>Human approval</strong><span>Whether a sensitive request has been approved or rejected.</span></article>
+          <article className="is-info"><Icon name="activity" size={18} /><strong>Execution outcome</strong><span>Whether an action was executed and its recorded outcome.</span></article>
+        </div>
+        <div className="guide-note">
+          <Icon name="info" size={18} />
+          <p>Authorization does not mean execution. A timed-out request has an uncertain outcome, not necessarily a failed execution.</p>
+        </div>
+      </section>
     </div>
   );
 }

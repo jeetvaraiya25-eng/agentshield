@@ -1,56 +1,228 @@
-import React, { useState } from "react";
-import { Button, PageHeading, Panel } from "../components/Ui.jsx";
-import { SDK_APPROVAL, SDK_BLOCKED, SDK_EXECUTE, SDK_FACTS, SDK_INSTALL, SDK_SUBMIT, SDK_UNCERTAIN, SIMULATED_OPERATIONS } from "../services/sdk-guide.js";
+import { useEffect, useState } from "react";
+import { Button, Icon, PageHeading, Panel } from "../components/Ui.jsx";
+import {
+  CODE_EXAMPLES,
+  GITHUB_SDK_URL,
+  INSTALL_CODE,
+  METHODS,
+  OPERATIONS,
+  PYTHON_REQUIREMENT,
+  SDK_SECTIONS,
+  SDK_VERSION,
+  highlightCode,
+} from "./sdk-docs.js";
 
-const EXAMPLES = [
-  ["Install from this repository", SDK_INSTALL],
-  ["Submit an action and read its status", SDK_SUBMIT],
-  ["Execute only a stored allow decision", SDK_EXECUTE],
-  ["Handle a blocked action", SDK_BLOCKED],
-  ["Handle human approval", SDK_APPROVAL],
-  ["Handle an uncertain outcome", SDK_UNCERTAIN],
+const STEPS = [
+  ["agents", "Create an agent", "Keep the one-time API key. The dashboard shows it once and does not store it for the SDK."],
+  ["code", "Install the SDK", "Install from this repository. The package is not published on PyPI."],
+  ["settings", "Configure the client", "Pass the API key, agent ID, and backend URL from environment variables."],
+  ["shield", "Submit and inspect", "Read the security decision. A decision does not execute the action."],
 ];
 
-export function DevelopersPage() {
+const FLOW = ["AI agent", "AgentShield SDK", "AgentShield API", "Policy evaluation"];
+
+export function DevelopersPage({ onOpenAgents }) {
   return (
-    <div className="page-content">
-      <PageHeading description="The SDK talks to the AgentShield API. It does not approve actions or call a real external tool." title="SDK and integration" />
-      <Panel title="What integration requires">
-        <ol>
-          <li>Create an agent in this dashboard and copy its one-time API key. The key is not stored here.</li>
-          <li>Configure the backend URL. Use HTTPS except for localhost, 127.0.0.1, or ::1.</li>
-          <li>Pass the agent id to the client. submit requires it.</li>
-          <li>Install the SDK from this repository. It is not a PyPI package.</li>
-          <li>Submit actions through the client. A program that calls a tool directly is outside these policies.</li>
+    <div className="page-content sdk-page">
+      <header className="sdk-header">
+        <PageHeading description="Securely connect your AI agents to AgentShield." title="SDK & integration" />
+        <div className="sdk-header-actions">
+          <a className="button button-secondary" href={GITHUB_SDK_URL} rel="noreferrer" target="_blank">View on GitHub</a>
+        </div>
+      </header>
+      <ul className="sdk-labels">
+        <li>Python SDK</li>
+        <li>Version {SDK_VERSION}</li>
+        <li>{PYTHON_REQUIREMENT}</li>
+      </ul>
+      <p className="sdk-note">Installed from the sdk directory in this repository. It is not a PyPI package.</p>
+      <nav aria-label="SDK sections" className="sdk-nav">
+        {SDK_SECTIONS.map(([id, label]) => (
+          <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })} type="button">{label}</button>
+        ))}
+      </nav>
+
+      <section className="sdk-section" id="quick-start">
+        <h2>Quick start</h2>
+        <ol className="sdk-steps">
+          {STEPS.map(([icon, title, description], index) => (
+            <li key={title}>
+              <span className="sdk-step-index">{index + 1}</span>
+              <div className="sdk-step-head">
+                <Icon name={icon} size={18} />
+                <strong>{title}</strong>
+              </div>
+              <p>{description}</p>
+              {index === 0 && <Button onClick={onOpenAgents} type="button" variant="secondary">Go to Agents</Button>}
+            </li>
+          ))}
         </ol>
-        <ul>{SDK_FACTS.map((fact) => <li key={fact}>{fact}</li>)}</ul>
-      </Panel>
-      <Panel title="Simulated operations">
-        <p>These four operations are harmless simulators. They do not send email, delete files, charge payments, or read an external database.</p>
-        <ul>{SIMULATED_OPERATIONS.map(([tool, action, fields]) => <li key={`${tool}/${action}`}><code>{tool}/{action}</code>: {fields}</li>)}</ul>
-        <p>You can register more than one agent and give each agent its own policies.</p>
-      </Panel>
-      {EXAMPLES.map(([title, code]) => <Example key={title} title={title} code={code} />)}
-      <Panel title="Credential revocation">
-        <p>Revoke a key from the agent page. That request does not revoke the agent's other keys. After revocation, the key cannot authorize future SDK requests. The SDK does not reconstruct or store a key that was shown once.</p>
-      </Panel>
+      </section>
+
+      <section className="sdk-section" id="installation">
+        <h2>Installation and configuration</h2>
+        <Panel title="Install from the repository">
+          <p className="sdk-note">These commands assume the repository has been cloned and the terminal is at the repository root. They create a virtual environment, then install the local package in editable mode.</p>
+          <CodeBlock code={INSTALL_CODE} label="Terminal" language="shell" />
+        </Panel>
+        <Panel title="Configure the client">
+          <p className="sdk-note">Read the API key, agent ID, and backend URL from the environment. Do not hardcode the key. For local development, HTTP is accepted only for localhost, 127.0.0.1, and ::1. A deployed backend must use HTTPS. The client rejects a URL that contains credentials, a query, or a fragment.</p>
+          <CodeBlock code={CODE_EXAMPLES[0].code} label="client.py" language="python" />
+        </Panel>
+      </section>
+
+      <section className="sdk-section" id="operations">
+        <h2>Supported simulated operations</h2>
+        <p className="sdk-note">All four operations are harmless simulators. They do not send real emails, delete real files, charge real payments, or access an external database. Registering an operation does not allow it. Each agent has its own policies, and you can register more than one agent.</p>
+        <div className="sdk-ops">
+          {OPERATIONS.map((item) => (
+            <article key={item.id}>
+              <Icon name={item.icon} size={18} />
+              <h3>{item.title}</h3>
+              <code>{item.operation}</code>
+              <p>{item.description}</p>
+              <p><strong>Arguments.</strong> {item.arguments}</p>
+              <p>{item.constraints}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="sdk-section" id="examples">
+        <h2>Integration examples</h2>
+        <p className="sdk-note">These are documentation examples. This page does not run them or submit an action.</p>
+        <ExampleTabs />
+      </section>
+
+      <section className="sdk-section" id="lifecycle">
+        <h2>Request lifecycle</h2>
+        <div className="sdk-lifecycle" aria-label="Request path from an AI agent through policy evaluation">
+          <ol className="sdk-flow">
+            {FLOW.map((label, index) => (
+              <li key={label}>
+                <strong>{label}</strong>
+                {index < FLOW.length - 1 && (
+                  <svg aria-hidden="true" className="sdk-join" viewBox="0 0 32 12">
+                    <path d="M1 6h22" />
+                    <path d="M18 1.5 26.5 6 18 10.5" />
+                  </svg>
+                )}
+              </li>
+            ))}
+          </ol>
+          <div aria-hidden="true" className="sdk-branch">
+            <span className="sdk-branch-stem" />
+            <span className="sdk-branch-arm" />
+          </div>
+          <div className="sdk-decisions">
+            <article className="is-allow"><h3>ALLOW</h3><p>Authorization only. The stored action is eligible for a separate execution request.</p></article>
+            <article className="is-block"><h3>BLOCK</h3><p>Authorization denied. Execution is prevented.</p></article>
+            <article className="is-ask"><h3>REQUIRE_APPROVAL</h3><p>Authorization waits for a human decision. The SDK cannot approve it.</p></article>
+          </div>
+        </div>
+        <p className="sdk-note">Authorization and approval do not themselves execute an action. Execution remains subject to server-side checks. AgentShield does not control a tool the agent calls directly outside this path.</p>
+      </section>
+
+      <section className="sdk-section" id="reference">
+        <h2>SDK method reference</h2>
+        <div className="sdk-table-scroll">
+          <table className="sdk-methods">
+            <thead><tr><th>Method</th><th>Purpose</th><th>Endpoint</th></tr></thead>
+            <tbody>
+              {METHODS.map(([method, purpose, endpoint]) => (
+                <tr key={method}><td><code>{method}</code></td><td>{purpose}</td><td><code>{endpoint}</code></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="sdk-note">resume is read-only. A policy decision, a human approval, the action lifecycle, and the execution outcome are separate fields. status can describe them, and only execute asks the backend to run a stored action.</p>
+      </section>
+
+      <section className="sdk-section" id="security">
+        <h2>Security best practices</h2>
+        <div className="sdk-practices">
+          <article><h3>API keys</h3><p>Keep the one-time key in a secret store or environment variable. The SDK keeps it only for the Authorization header. It cannot recover a key after the dashboard has shown it.</p></article>
+          <article><h3>Transport</h3><p>Use HTTPS. HTTP is allowed only for localhost, 127.0.0.1, and ::1.</p></article>
+          <article><h3>No automatic retry</h3><p>submit and execute are not retried. A lost response is uncertain, not a confirmed failure or success.</p></article>
+          <article><h3>Uncertain outcomes</h3><p>When an action ID is available, read status. Do not submit or execute again automatically.</p></article>
+          <article><h3>Agent policies</h3><p>Each agent has its own policies. Creating another agent does not change the first agent's rules.</p></article>
+          <article><h3>Revocation</h3><p>Revoke a credential from the Agents page. That human request is POST /agents/{"{agent_id}"}/credentials/{"{credential_id}"}/revoke. The SDK has no revoke method. Revoking one credential does not revoke the agent's other credentials.</p></article>
+          <article className="sdk-notice"><h3>Direct tool calls</h3><p>A tool called outside AgentShield bypasses this enforcement path.</p></article>
+        </div>
+        <Button onClick={onOpenAgents} type="button" variant="secondary">Manage credentials in Agents</Button>
+      </section>
     </div>
   );
 }
 
-function Example({ title, code }) {
-  const [copied, setCopied] = useState(false);
+function ExampleTabs() {
+  const [selected, setSelected] = useState(CODE_EXAMPLES[0].id);
+  const current = CODE_EXAMPLES.find((item) => item.id === selected) || CODE_EXAMPLES[0];
+
+  function moveTab(event, id) {
+    const index = CODE_EXAMPLES.findIndex((item) => item.id === id);
+    let next = null;
+    if (event.key === "ArrowRight") next = CODE_EXAMPLES[(index + 1) % CODE_EXAMPLES.length];
+    if (event.key === "ArrowLeft") next = CODE_EXAMPLES[(index - 1 + CODE_EXAMPLES.length) % CODE_EXAMPLES.length];
+    if (event.key === "Home") next = CODE_EXAMPLES[0];
+    if (event.key === "End") next = CODE_EXAMPLES[CODE_EXAMPLES.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    setSelected(next.id);
+    window.requestAnimationFrame(() => document.getElementById(`sdk-tab-${next.id}`)?.focus());
+  }
+
+  return (
+    <div className="sdk-tabs">
+      <div aria-label="Code examples" role="tablist">
+        {CODE_EXAMPLES.map((item) => (
+          <button
+            aria-controls="sdk-example-panel"
+            aria-selected={item.id === current.id}
+            id={`sdk-tab-${item.id}`}
+            key={item.id}
+            onClick={() => setSelected(item.id)}
+            onKeyDown={(event) => moveTab(event, item.id)}
+            role="tab"
+            tabIndex={item.id === current.id ? 0 : -1}
+            type="button"
+          >
+            {item.tab}
+          </button>
+        ))}
+      </div>
+      <div aria-labelledby={`sdk-tab-${current.id}`} id="sdk-example-panel" role="tabpanel">
+        <p className="sdk-note">{current.context}</p>
+        <CodeBlock code={current.code} label={current.label} language={current.language} />
+      </div>
+    </div>
+  );
+}
+
+function CodeBlock({ code, label, language }) {
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!message) return undefined;
+    const timer = window.setTimeout(() => setMessage(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
+      setMessage("Copied");
     } catch {
-      setCopied(false);
+      setMessage("Copy failed");
     }
   }
+  const tokens = highlightCode(code, language);
   return (
-    <Panel actions={<Button onClick={copy} size="sm" type="button" variant="secondary">{copied ? "Copied" : "Copy"}</Button>} title={title}>
-      <pre className="safe-block">{code}</pre>
-    </Panel>
+    <div className="sdk-code">
+      <div className="sdk-code-bar">
+        <span>{label}</span>
+        <button onClick={copy} type="button">{message === "Copied" ? "Copied" : "Copy"}</button>
+      </div>
+      <pre tabIndex={0}><code>{tokens.map((token, index) => <span className={token.kind === "text" ? undefined : `is-${token.kind}`} key={`${token.kind}-${index}`}>{token.text}</span>)}</code></pre>
+      <p aria-live="polite" className="sdk-copy-status">{message}</p>
+    </div>
   );
 }

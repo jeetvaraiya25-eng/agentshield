@@ -1,5 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CredentialPanel } from "./credentials.jsx";
+import {
+  NOTIFICATION_DEFAULTS,
+  NOTIFICATION_PREFERENCES,
+  NOTIFICATION_STORAGE_KEY,
+  THEME_MODES,
+  accountPresentation,
+  nextThemeMode,
+} from "./settings-view.js";
 import { usePagedList } from "./paging.jsx";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
 import { approvalPresentation, decisionSubmissionAllowed, validateApprovalList } from "../services/approvals.js";
@@ -262,7 +270,48 @@ function ApprovalRequest({ item, agentNames, onDecision, onRetry, busy }) {
   );
 }
 
-export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
+function DecisionMix({ allow, ask, block }) {
+  const rows = [
+    ["Allowed", allow, "var(--green)"],
+    ["Requires approval", ask, "var(--orange)"],
+    ["Blocked", block, "var(--red)"],
+  ];
+  const total = rows.reduce((sum, row) => sum + row[1], 0);
+  const max = Math.max(1, ...rows.map((row) => row[1]));
+  let cursor = 0;
+  const stops = rows.map(([, value, color]) => {
+    const start = cursor;
+    cursor += total ? (value / total) * 100 : 0;
+    return `${color} ${start}% ${cursor}%`;
+  });
+  return (
+    <div className="decision-mix">
+      <div className="decision-donut" style={{ background: total ? `conic-gradient(${stops.join(", ")})` : "var(--surface-soft)" }}>
+        <div>
+          <strong>{total.toLocaleString()}</strong>
+          <span>Decisions</span>
+        </div>
+      </div>
+      <div className="decision-bars">
+        {rows.map(([label, value, color]) => (
+          <div key={label}>
+            <div className="mix-label"><span>{label}</span><strong>{Number(value).toLocaleString()}</strong></div>
+            <div className="mix-track"><span style={{ width: `${(value / max) * 100}%`, background: color }} /></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function decisionPill(decision) {
+  if (decision === "ALLOW") return ["ALLOW", "is-allow"];
+  if (decision === "BLOCK") return ["BLOCK", "is-block"];
+  if (decision === "REQUIRE_APPROVAL") return ["ASK", "is-ask"];
+  return [decision ? humanize(decision) : "—", "is-none"];
+}
+
+export function DashboardPage({ onAddAgent, onOpenAgents, onViewActivity, onAgentCount, revision = 0 }) {
   const remote = useRemoteData(async () => {
     const [dashboardResponse, agentsResponse, approvalsResponse] = await Promise.all([
       api.dashboard(),
@@ -288,7 +337,7 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
         }
       }),
     );
-    return { dashboard, agentNames, approvals: approvalDetails };
+    return { dashboard, agents, agentNames, approvals: approvalDetails };
   }, String(revision));
 
   const [busyApprovalId, setBusyApprovalId] = useState("");
@@ -328,7 +377,13 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
 
   const heading = (
     <PageHeading
-      description="Review what your agents tried to do and how AgentShield responded."
+      actions={onAddAgent ? (
+        <Button onClick={onAddAgent} type="button">
+          <Icon name="plus" size={15} />
+          Add agent
+        </Button>
+      ) : null}
+      description="Monitor your agents and security decisions."
       title="Overview"
     />
   );
@@ -340,67 +395,114 @@ export function DashboardPage({ onViewActivity, onAgentCount, revision = 0 }) {
         {() => (
           <>
             <div className="stats-grid overview-stats">
-              <StatCard
-                detail="Policy allowed"
-                icon="checkCircle"
-                label="Allowed"
-                tone="green"
-                value={decisions.allow.toLocaleString()}
-              />
-              <StatCard
-                detail="Waiting for your decision"
-                icon="alertTriangle"
-                label="Needs your permission"
-                tone="amber"
-                value={summary.approvals.actionable_pending.toLocaleString()}
-              />
-              <StatCard
-                detail="Stopped by the policy engine"
-                icon="xCircle"
-                label="Not allowed"
-                tone="red"
-                value={decisions.block.toLocaleString()}
-              />
+              <article className="stat-card overview-stat is-blue">
+                <div className="stat-label"><i />Total agents</div>
+                <div className="stat-value">{summary.agents.total.toLocaleString()}</div>
+                <div className="stat-detail">Registered agents</div>
+              </article>
+              <article className="stat-card overview-stat is-green">
+                <div className="stat-label"><i />Allowed</div>
+                <div className="stat-value">{decisions.allow.toLocaleString()}</div>
+                <div className="stat-detail">All-time decisions</div>
+              </article>
+              <article className="stat-card overview-stat is-amber">
+                <div className="stat-label"><i />Needs review</div>
+                <div className="stat-value">{summary.approvals.actionable_pending.toLocaleString()}</div>
+                <div className="stat-detail">Pending approvals</div>
+              </article>
+              <article className="stat-card overview-stat is-red">
+                <div className="stat-label"><i />Blocked</div>
+                <div className="stat-value">{decisions.block.toLocaleString()}</div>
+                <div className="stat-detail">All-time decisions</div>
+              </article>
             </div>
 
             {decisionError && <div className="inline-error page-error" role="alert">{decisionError}</div>}
-            <div className="overview-grid">
+            <div className="overview-stage">
+              <Panel className="decision-panel" description="All-time policy outcomes" title="Recorded decisions">
+                <DecisionMix allow={decisions.allow} ask={decisions.require_approval} block={decisions.block} />
+              </Panel>
               <Panel
-                className="permission-panel"
-                title={
-                  <span className="panel-title-with-pill">
-                    Needs your permission
-                    <span className="permission-pill"><i /> Needs permission</span>
-                  </span>
-                }
+                actions={onOpenAgents ? <button className="text-link view-all" onClick={onOpenAgents} type="button">View all</button> : null}
+                className="agent-rail"
+                title="Agents"
               >
-                {data.approvals.length ? (
-                  <div className="request-list">
-                    {data.approvals.map((approval) => (
-                      <ApprovalRequest
-                        agentNames={data.agentNames}
-                        busy={busyApprovalId === approval.id}
-                        item={approval}
-                        key={approval.id}
-                        onDecision={decide}
-                        onRetry={remote.refresh}
-                      />
+                {data.agents.length ? (
+                  <ul className="agent-rail-list">
+                    {data.agents.slice(0, 8).map((agent) => (
+                      <li key={agent.id}>
+                        <span className="agent-rail-icon"><Icon name="agents" size={14} /></span>
+                        <span>{agent.name}</span>
+                        <em className={agent.status === "active" ? "is-active" : ""}>
+                          {agent.status === "active" ? "Active" : agent.status === "inactive" ? "Inactive" : humanize(agent.status)}
+                        </em>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 ) : (
-                  <div className="overview-empty">No action requests need your permission.</div>
+                  <EmptyState
+                    action={onAddAgent ? <Button onClick={onAddAgent} type="button"><Icon name="plus" size={15} />Add your first agent</Button> : null}
+                    className="is-agents"
+                    description="Register your first AI agent and define what it can do."
+                    icon="agents"
+                    title="No agents connected"
+                  />
                 )}
               </Panel>
-              <Panel className="recent-panel" title="Recent activity">
-                <ActivityFeed
-                  agentNames={data.agentNames}
-                  items={activity}
-                  onViewAll={onViewActivity}
-                />
-              </Panel>
             </div>
+            <Panel
+              className="record-panel"
+              actions={onViewActivity ? <button className="text-link view-all" onClick={onViewActivity} type="button">View all</button> : null}
+              title="Recent decisions"
+            >
+              {data.approvals.length ? (
+                <div className="request-list">
+                  {data.approvals.map((approval) => (
+                    <ApprovalRequest
+                      agentNames={data.agentNames}
+                      busy={busyApprovalId === approval.id}
+                      item={approval}
+                      key={approval.id}
+                      onDecision={decide}
+                      onRetry={remote.refresh}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {activity.length ? (
+                <table className="record-table">
+                  <thead>
+                    <tr>
+                      <th>Agent</th>
+                      <th>Operation</th>
+                      <th>Decision</th>
+                      <th>Execution</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activity.slice(0, 8).map((item) => {
+                      const [pill, tone] = decisionPill(item.decision);
+                      return (
+                        <tr key={item.id}>
+                          <td>{data.agentNames.get(item.agent_id) || `Agent ${shortId(item.agent_id)}`}</td>
+                          <td>{item.tool}/{item.action}</td>
+                          <td><span className={`decision-pill ${tone}`}>{pill}</span></td>
+                          <td>{item.execution_status ? humanize(item.execution_status) : "—"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : (
+                <EmptyState
+                  description="New decisions show up here after an agent submits a protected action."
+                  icon="activity"
+                  title="No recent decisions"
+                />
+              )}
+            </Panel>
             <p className="metric-disclaimer">
-              Allowed and blocked counts are all-time policy decisions; pending is the current actionable approval count. The API does not provide day-only counts.
+              Allowed and blocked are all-time totals. Needs review is the current pending count, not a daily figure.
             </p>
           </>
         )}
@@ -425,7 +527,7 @@ function effectLabel(effect) {
   return "Unrecognized";
 }
 
-export function AgentsPage({ onManageAgent, onAgentCount, revision = 0 }) {
+export function AgentsPage({ onAddAgent, onManageAgent, onOpenPolicies, onOpenSdk, onAgentCount, revision = 0 }) {
   const agentsPage = usePagedList(String(revision), (cursor) => api.listAgents({ limit: PAGE_SIZE, cursor: cursor || undefined }));
   const policyPreview = useRemoteData(async () => {
     const pairs = await Promise.all(agentsPage.items.map(async (agent) => {
@@ -512,13 +614,35 @@ export function AgentsPage({ onManageAgent, onAgentCount, revision = 0 }) {
               </div>
             </div>
           ) : (
-            <Panel>
-              <EmptyState
-                description="Use Add agent to register the first agent in this workspace."
-                icon="agents"
-                title="No agents connected"
-              />
-            </Panel>
+            <div className="agents-empty">
+              <Panel>
+                <EmptyState
+                  action={onAddAgent ? <Button onClick={onAddAgent} type="button"><Icon name="plus" size={15} />Add your first agent</Button> : null}
+                  className="is-agents"
+                  description="Register your first AI agent and define what it can do."
+                  icon="agents"
+                  title="No agents connected"
+                />
+              </Panel>
+              <h2>Getting started</h2>
+              <div className="start-grid">
+                <button onClick={onAddAgent} type="button">
+                  <Icon name="agents" size={18} />
+                  <strong>Register</strong>
+                  <span>Create an agent</span>
+                </button>
+                <button onClick={onOpenPolicies} type="button">
+                  <Icon name="shield" size={18} />
+                  <strong>Configure</strong>
+                  <span>Define policies</span>
+                </button>
+                <button onClick={onOpenSdk} type="button">
+                  <Icon name="code" size={18} />
+                  <strong>Connect</strong>
+                  <span>Integrate the SDK</span>
+                </button>
+              </div>
+            </div>
           )
         )}
       </DataState>
@@ -971,25 +1095,16 @@ export function ActivityPage({ revision = 0 }) {
   );
 }
 
-const themeModes = [
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-  { id: "system", label: "System" },
-];
-
-const notificationDefaults = {
-  permission: true,
-  blocked: true,
-  summary: false,
-};
-
 function loadNotifications() {
-  const saved = window.localStorage.getItem("agentshield-notifications");
-  if (!saved) return notificationDefaults;
+  const saved = window.localStorage.getItem(NOTIFICATION_STORAGE_KEY);
+  if (!saved) return NOTIFICATION_DEFAULTS;
   try {
-    return { ...notificationDefaults, ...JSON.parse(saved) };
+    const parsed = JSON.parse(saved);
+    if (!parsed || typeof parsed !== "object") return NOTIFICATION_DEFAULTS;
+    const flag = (key) => (typeof parsed[key] === "boolean" ? parsed[key] : NOTIFICATION_DEFAULTS[key]);
+    return { permission: flag("permission"), blocked: flag("blocked"), summary: flag("summary") };
   } catch {
-    return notificationDefaults;
+    return NOTIFICATION_DEFAULTS;
   }
 }
 
@@ -1008,20 +1123,179 @@ function SettingToggle({ checked, onChange, label }) {
   );
 }
 
-export function SettingsPage({ themeMode, onThemeChange, onLogout, user }) {
-  const [notifications, setNotifications] = useState(loadNotifications);
-  const [logoutError, setLogoutError] = useState("");
+function ThemeMark({ name }) {
+  if (name === "system") {
+    return (
+      <svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="18">
+        <rect x="3" y="4" width="18" height="13" rx="2" />
+        <path d="M8 21h8M12 17v4" />
+      </svg>
+    );
+  }
+  return <Icon name={name} size={18} />;
+}
+
+function LockMark() {
+  return (
+    <svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="18">
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+function ThemePreviewChrome() {
+  return (
+    <>
+      <span className="theme-preview-bar" />
+      <span className="theme-preview-side" />
+      <span className="theme-preview-main"><span /><span /></span>
+    </>
+  );
+}
+
+function ThemePicker({ themeMode, onThemeChange }) {
+  const buttons = useRef([]);
+
+  function onKeyDown(event) {
+    const next = nextThemeMode(themeMode, event.key);
+    if (!next) return;
+    event.preventDefault();
+    onThemeChange(next);
+    const index = THEME_MODES.findIndex((mode) => mode.id === next);
+    window.requestAnimationFrame(() => buttons.current[index]?.focus());
+  }
+
+  return (
+    <div aria-label="Theme" className="settings-themes" onKeyDown={onKeyDown} role="radiogroup">
+      {THEME_MODES.map((mode, index) => {
+        const selected = themeMode === mode.id;
+        return (
+          <button
+            aria-checked={selected}
+            className={selected ? "theme-card is-selected" : "theme-card"}
+            key={mode.id}
+            onClick={() => onThemeChange(mode.id)}
+            ref={(node) => { buttons.current[index] = node; }}
+            role="radio"
+            tabIndex={selected ? 0 : -1}
+            type="button"
+          >
+            <span aria-hidden="true" className={`theme-preview is-${mode.id}`}>
+              {mode.id === "system" ? (
+                <>
+                  <span className="theme-half is-light"><span className="theme-mini"><ThemePreviewChrome /></span></span>
+                  <span className="theme-half is-dark"><span className="theme-mini"><ThemePreviewChrome /></span></span>
+                </>
+              ) : (
+                <ThemePreviewChrome />
+              )}
+            </span>
+            <span className="theme-card-meta">
+              <ThemeMark name={mode.icon} />
+              <span>{mode.label}</span>
+              {selected && (
+                <span className="theme-card-check">
+                  <Icon name="check" size={14} />
+                </span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SignOutDialog({ busy, onCancel, onConfirm }) {
+  const dialogRef = useRef(null);
+  const cancelRef = useRef(null);
 
   useEffect(() => {
-    window.localStorage.setItem("agentshield-notifications", JSON.stringify(notifications));
+    cancelRef.current?.focus();
+    function onKey(event) {
+      if (event.key === "Escape" && !busy) {
+        event.preventDefault();
+        onCancel();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const items = [...dialogRef.current.querySelectorAll("button:not(:disabled)")];
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onCancel]);
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && !busy && onCancel()}>
+      <section aria-describedby="sign-out-copy" aria-labelledby="sign-out-title" aria-modal="true" className="modal settings-dialog" ref={dialogRef} role="dialog">
+        <div className="modal-heading">
+          <div>
+            <h2 id="sign-out-title">Sign out?</h2>
+            <p id="sign-out-copy">This ends your AgentShield session on this browser.</p>
+          </div>
+        </div>
+        <div className="settings-dialog-actions">
+          <button className="button button-secondary button-md" onClick={onCancel} ref={cancelRef} type="button">Cancel</button>
+          <button className="button button-secondary-danger button-md" disabled={busy} onClick={onConfirm} type="button">{busy ? "Signing out…" : "Sign out"}</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function SettingsPage({ focusTarget, themeMode, onThemeChange, onLogout, user }) {
+  const [notifications, setNotifications] = useState(loadNotifications);
+  const [logoutError, setLogoutError] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutRef = useRef(null);
+  const account = accountPresentation(user);
+
+  useEffect(() => {
+    if (!focusTarget?.section) return;
+    const node = document.getElementById(focusTarget.section);
+    if (!node) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    node.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    node.setAttribute("tabindex", "-1");
+    node.focus({ preventScroll: true });
+  }, [focusTarget]);
+
+  useEffect(() => {
+    const stored = {
+      permission: Boolean(notifications.permission),
+      blocked: Boolean(notifications.blocked),
+      summary: Boolean(notifications.summary),
+    };
+    window.localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(stored));
   }, [notifications]);
 
-  async function signOut() {
+  const cancelSignOut = useCallback(() => {
+    if (signingOut) return;
+    setConfirming(false);
+    window.requestAnimationFrame(() => signOutRef.current?.focus());
+  }, [signingOut]);
+
+  async function confirmSignOut() {
     setLogoutError("");
+    setSigningOut(true);
     try {
       await onLogout();
     } catch (error) {
       setLogoutError(getErrorMessage(error));
+      setSigningOut(false);
+      setConfirming(false);
     }
   }
 
@@ -1032,71 +1306,62 @@ export function SettingsPage({ themeMode, onThemeChange, onLogout, user }) {
   return (
     <div className="page-content settings-page">
       <PageHeading
-        description="Choose how AgentShield looks and when it contacts you."
+        description="Appearance, security defaults, and preferences saved in this browser."
         title="Settings"
       />
-      <Panel className="settings-panel" title="Appearance">
-        <div className="setting-row">
-          <div><strong>Theme</strong><small>Light and dark mode are both available.</small></div>
-          <div aria-label="Theme" className="segmented theme-segmented" role="group">
-            {themeModes.map((mode) => (
-              <button
-                aria-pressed={themeMode === mode.id}
-                className={themeMode === mode.id ? "segment-selected" : ""}
-                key={mode.id}
-                onClick={() => onThemeChange(mode.id)}
-                type="button"
-              >
-                {mode.label}
+      <Panel className="settings-panel" description="Light, dark, or the same theme as this device." headingId="settings-appearance" title="Appearance">
+        <ThemePicker onThemeChange={onThemeChange} themeMode={themeMode} />
+      </Panel>
+
+      <div className="settings-grid">
+        <Panel className="settings-panel" description="What happens when an action matches no policy." title="Security defaults">
+          <div className="settings-panel-body">
+            <div aria-readonly="true" className="settings-deny">
+              <span className="settings-lock"><LockMark /></span>
+              <div>
+                <p className="settings-kicker">Default deny</p>
+                <strong>Block by default</strong>
+                <p>Actions without a matching policy are automatically blocked.</p>
+                <p>This behavior is enforced by the backend and cannot be changed here.</p>
+              </div>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel className="settings-panel" description="Manage your current session." headingId="settings-account" title="Account">
+          <div className="settings-panel-body">
+            <div className="settings-account">
+              <span aria-hidden="true" className="settings-avatar">
+                {account.initials || <Icon name="agents" size={20} />}
+              </span>
+              <div>
+                <strong>{account.title}</strong>
+                <p>{account.detail}</p>
+              </div>
+              <button className="button button-secondary-danger button-md settings-signout" onClick={() => setConfirming(true)} ref={signOutRef} type="button">
+                <Icon name="logout" size={16} />
+                Sign out
               </button>
-            ))}
+            </div>
+            {logoutError && <div className="inline-error" role="alert">{logoutError}</div>}
           </div>
-        </div>
-      </Panel>
+        </Panel>
+      </div>
 
-      <Panel className="settings-panel" title="New actions">
-        <div className="setting-row">
-          <div>
-            <strong>Default rule</strong>
-            <small>What AgentShield does when an action has no matching policy.</small>
-          </div>
-          <div aria-label="Default action rule" className="segmented default-rule-segmented" role="group">
-            <button disabled title="The backend does not support a global allow default." type="button">Allowed</button>
-            <button disabled title="The backend does not support a global approval default." type="button">Ask me</button>
-            <button aria-pressed="true" className="rule-option-block" disabled type="button">Not allowed</button>
-          </div>
-        </div>
-        <p className="settings-note">The backend blocks requests with no matching policy; this setting is read-only.</p>
-      </Panel>
-
-      <Panel className="settings-panel notifications-panel" title="Notifications">
-        {[
-          ["permission", "Needs permission", "Tell me when an agent is waiting for my decision."],
-          ["blocked", "Not allowed", "Tell me when an action is stopped."],
-          ["summary", "Daily summary", "A browser-local preference. AgentShield does not send email from this switch."],
-        ].map(([key, title, description]) => (
-          <div className="setting-row notification-row" key={key}>
-            <div><strong>{title}</strong><small>{description}</small></div>
-            <SettingToggle
-              checked={notifications[key]}
-              label={title}
-              onChange={(value) => setNotification(key, value)}
-            />
+      <Panel className="settings-panel" description="Manage your browser-local preferences." title="Notification preferences">
+        <p className="settings-callout">Preferences are saved locally in this browser. Email, push notifications and daily summary delivery are not currently supported.</p>
+        {NOTIFICATION_PREFERENCES.map(([key, title, description]) => (
+          <div className="settings-preference" key={key}>
+            <div>
+              <strong>{title}</strong>
+              <p>{description}</p>
+            </div>
+            <SettingToggle checked={notifications[key]} label={title} onChange={(value) => setNotification(key, value)} />
           </div>
         ))}
-        <p className="settings-note">These are saved in this browser. The current API does not deliver notification preferences.</p>
       </Panel>
 
-      <Panel className="settings-panel account-panel" title="Account">
-        <div className="setting-row">
-          <div>
-            <strong>{user?.name || "Your account"}</strong>
-            <small>{user?.email || "Your name is unavailable after refresh. The API has no profile endpoint."}</small>
-          </div>
-          <Button onClick={signOut} size="sm" variant="secondary">Sign out</Button>
-        </div>
-        {logoutError && <div className="inline-error" role="alert">{logoutError}</div>}
-      </Panel>
+      {confirming && <SignOutDialog busy={signingOut} onCancel={cancelSignOut} onConfirm={confirmSignOut} />}
     </div>
   );
 }

@@ -7,10 +7,16 @@ import { actionStateView, executionCopy, humanize, safeJson } from "../services/
 import { usePagedList } from "./paging.jsx";
 
 const FILTERS = [
-  { id: "pending", label: "Pending" },
-  { id: "approved", label: "Approved" },
-  { id: "rejected", label: "Rejected" },
+  { id: "pending", label: "Pending", tone: "pending" },
+  { id: "approved", label: "Approved", tone: "approved" },
+  { id: "rejected", label: "Rejected", tone: "rejected" },
 ];
+
+const EMPTY_COPY = {
+  pending: ["You're all caught up", "No pending approvals. Requests requiring your review will appear here.", "is-caught-up", "shield"],
+  approved: ["No approved requests", "Approved requests will appear here.", "", "checkCircle"],
+  rejected: ["No rejected requests", "Rejected requests will appear here.", "", "xCircle"],
+};
 
 export function ApprovalsPage({ revision = 0, onOpenAction }) {
   const [status, setStatus] = useState("pending");
@@ -76,17 +82,16 @@ export function ApprovalsPage({ revision = 0, onOpenAction }) {
   return (
     <div className="page-content">
       <PageHeading
-        description="Approving stores a human decision. It does not execute the action. Execution stays on the agent API."
+        description="Review sensitive actions before they proceed."
         title="Approvals"
       />
-      <div aria-label="Approval status" className="filter-chips" role="group">
+      <div aria-label="Approval status" className="approval-tabs" role="group">
         {FILTERS.map((item) => (
-          <button aria-pressed={status === item.id} className={`filter-chip ${status === item.id ? "filter-chip-active" : ""}`} key={item.id} onClick={() => setStatus(item.id)} type="button">{item.label}</button>
+          <button aria-pressed={status === item.id} className={`is-${item.tone}`} key={item.id} onClick={() => setStatus(item.id)} type="button">{item.label}</button>
         ))}
       </div>
-      <p className="settings-note">Expired pending approvals stay in the pending list. The stored status is not rewritten, and they are not actionable. There is no separate expired status in the API.</p>
       {error && <div className="inline-error page-error" role="alert">{error}</div>}
-      {status === "pending" && (
+      {status === "pending" && remote.items.length > 0 && (
         <label className="field">
           <span>Optional comment for the next decision</span>
           <input maxLength={2048} onChange={(event) => setComment(event.target.value)} value={comment} />
@@ -95,7 +100,7 @@ export function ApprovalsPage({ revision = 0, onOpenAction }) {
       {remote.loading ? <LoadingState label="Loading approvals…" /> : remote.error && !remote.items.length ? (
         <ErrorState error={remote.error} onRetry={remote.refresh} />
       ) : (
-        <Panel title={`${FILTERS.find((item) => item.id === status).label} approvals`}>
+        <Panel className="approval-board">
           {remote.items.length ? remote.items.map((approval) => (
             <ApprovalCard
               approval={approval}
@@ -105,13 +110,23 @@ export function ApprovalsPage({ revision = 0, onOpenAction }) {
               onOpenAction={onOpenAction}
               onRetry={remote.refresh}
             />
-          )) : <EmptyState description="No approvals were returned for this status." icon="approvals" title="Nothing in this list" />}
-          <div className="table-footer">
-            <span>{pageSummary(remote.items.length, remote.page?.total)}</span>
-            {remote.page?.nextCursor && <Button disabled={remote.loadingMore} onClick={remote.more} size="sm" type="button" variant="secondary">Load more</Button>}
-          </div>
+          )) : (
+            <EmptyState
+              className={EMPTY_COPY[status][2]}
+              description={EMPTY_COPY[status][1]}
+              icon={EMPTY_COPY[status][3]}
+              title={EMPTY_COPY[status][0]}
+            />
+          )}
+          {remote.items.length > 0 && (
+            <div className="table-footer">
+              <span>{pageSummary(remote.items.length, remote.page?.total)}</span>
+              {remote.page?.nextCursor && <Button disabled={remote.loadingMore} onClick={remote.more} size="sm" type="button" variant="secondary">Load more</Button>}
+            </div>
+          )}
         </Panel>
       )}
+      <p className="metric-disclaimer">Approval authorizes a request. It does not execute it. Expired requests stay in Pending and cannot be approved.</p>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Button, EmptyState, ErrorState, formatDate, getErrorMessage, Icon, LoadingState, Modal, PageHeading, Panel } from "../components/Ui.jsx";
+import { AgentPicker, Button, EmptyState, ErrorState, formatDate, getErrorMessage, Icon, LoadingState, Modal, PageHeading, Panel } from "../components/Ui.jsx";
 import { api } from "../services/api.js";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
 import { POLICY_EFFECTS, POLICY_EVALUATION_TEXT, policyFieldLabel, validatePolicyCreate, validatePolicyUpdate } from "../services/policies.js";
@@ -11,7 +11,7 @@ const effectLabel = {
   REQUIRE_APPROVAL: "Require approval",
 };
 
-export function PoliciesPage({ agentId, onSelectAgent, revision = 0 }) {
+export function PoliciesPage({ agentId, onOpenAgents, onSelectAgent, revision = 0 }) {
   const agents = usePagedList(`agents:${revision}`, (cursor) => api.listAgents({ limit: PAGE_SIZE, cursor: cursor || undefined }));
   const policies = usePagedList(`${agentId}:${revision}`, (cursor) =>
     agentId ? api.listPolicies(agentId, { limit: PAGE_SIZE, cursor: cursor || undefined }) : Promise.resolve({ items: [], page: { total: 0, nextCursor: null } }),
@@ -67,22 +67,26 @@ export function PoliciesPage({ agentId, onSelectAgent, revision = 0 }) {
     <div className="page-content">
       <PageHeading
         actions={agentId ? <Button onClick={() => setEditor({ mode: "create" })} size="sm" type="button"><Icon name="plus" size={14} /> Add policy</Button> : null}
-        description="An agent can have many policies. Name and description can be set only when a policy is created."
+        description="Define what your AI agents are allowed to do."
         title="Policies"
       />
-      <p className="settings-note">{POLICY_EVALUATION_TEXT}</p>
       <label className="field">
         <span>Agent</span>
-        <select onChange={(event) => onSelectAgent(event.target.value)} value={agentId}>
-          <option value="">Select an agent</option>
-          {agents.items.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-        </select>
+        <AgentPicker agents={agents.items} onChange={onSelectAgent} value={agentId} />
       </label>
       {agents.page?.nextCursor && <Button onClick={agents.more} size="sm" type="button" variant="secondary">Load more agents</Button>}
       {error && <div className="inline-error page-error" role="alert">{error}</div>}
       {notice && <p className="settings-note" role="status">{notice}</p>}
       {!agentId ? (
-        <Panel><EmptyState description="Choose an agent to see every policy returned for that agent." icon="policies" title="No agent selected" /></Panel>
+        <Panel className="picker-empty">
+          <EmptyState
+            action={!agents.loading && agents.page?.total === 0 ? <Button onClick={onOpenAgents} type="button">Go to Agents</Button> : null}
+            className="is-agents"
+            description="Select an agent to view and manage its security policies."
+            icon="shield"
+            title="No agent selected"
+          />
+        </Panel>
       ) : policies.loading ? <LoadingState label="Loading policies…" /> : policies.error && !policies.items.length ? (
         <ErrorState error={policies.error} onRetry={policies.refresh} />
       ) : (
@@ -138,6 +142,21 @@ export function PoliciesPage({ agentId, onSelectAgent, revision = 0 }) {
           </div>
         </Modal>
       )}
+      <section className="guide">
+        <h2>Policy decisions</h2>
+        <div className="guide-cards">
+          <article className="is-allow"><Icon name="shield" size={18} /><strong>Allow</strong><span>Authorize trusted actions.</span></article>
+          <article className="is-block"><Icon name="xCircle" size={18} /><strong>Block</strong><span>Prevent restricted actions.</span></article>
+          <article className="is-ask"><Icon name="agents" size={18} /><strong>Require approval</strong><span>Request human approval.</span></article>
+        </div>
+        <div className="guide-note">
+          <Icon name="info" size={18} />
+          <div>
+            <strong>How policies work</strong>
+            <p>Lower priority numbers take precedence. At equal priority, Block wins over Require approval, which wins over Allow. If no enabled policy matches, the action is blocked.</p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
