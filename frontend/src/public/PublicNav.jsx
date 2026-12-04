@@ -83,11 +83,12 @@ export default function PublicNav({ onNavigate, section = "", theme, onToggleThe
         <button
           aria-controls="public-menu"
           aria-expanded={open}
+          aria-label={open ? "Close menu" : "Open menu"}
           className="as-icon-button public-menu-button"
           onClick={() => setOpen((value) => !value)}
           type="button"
         >
-          {open ? "Close menu" : "Open menu"}
+          <LineMark name={open ? "close" : "menu"} />
         </button>
       </div>
     </header>

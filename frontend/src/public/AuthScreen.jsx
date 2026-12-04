@@ -19,22 +19,29 @@ export default function AuthScreen({ initialMode = "login", onAuthenticated, onN
 
   async function submit(event) {
     event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const submittedName = String(form.get("name") || name).trim();
+    const submittedEmail = String(form.get("email") || email).trim();
+    const submittedPassword = String(form.get("password") || password);
+    setName(submittedName);
+    setEmail(submittedEmail);
+    setPassword(submittedPassword);
     setBusy(true);
     setError("");
     try {
-      if (mode === "register" && password.length < 8) {
+      if (mode === "register" && submittedPassword.length < 8) {
         setError("Password must be at least 8 characters.");
         return;
       }
       const session = mode === "login"
-        ? await api.login({ email, password })
-        : await api.register({ email, name, password });
+        ? await api.login({ email: submittedEmail, password: submittedPassword })
+        : await api.register({ email: submittedEmail, name: submittedName, password: submittedPassword });
       onAuthenticated(session.user);
     } catch (requestError) {
       if (requestError?.waking) {
         setError("The service may be waking up. Nothing was submitted. Wait a moment and try again.");
       } else if (requestError?.status === 401) {
-        setError("The email or password was not accepted.");
+        setError("Those sign-in details were not accepted. Check the email and password, or create an account.");
       } else if (requestError?.uncertain) {
         setError("The service did not confirm the result. Check the current record before deciding again. Nothing has been marked successful or failed.");
       } else {
@@ -65,12 +72,12 @@ export default function AuthScreen({ initialMode = "login", onAuthenticated, onN
           {mode === "register" && (
             <label>
               <span className="sr-only">Your name</span>
-              <input autoComplete="name" onChange={(event) => setName(event.target.value)} placeholder="Your name" required value={name} />
+              <input autoComplete="name" name="name" onChange={(event) => setName(event.target.value)} placeholder="Your name" required value={name} />
             </label>
           )}
           <label>
             <span className="sr-only">Email address</span>
-            <input autoComplete="email" onChange={(event) => setEmail(event.target.value)} placeholder="Email address" required type="email" value={email} />
+            <input autoComplete="email" name="email" onChange={(event) => setEmail(event.target.value)} placeholder="Email address" required type="email" value={email} />
           </label>
           <label>
             <span className="sr-only">Password</span>
@@ -78,6 +85,7 @@ export default function AuthScreen({ initialMode = "login", onAuthenticated, onN
               <input
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 minLength={mode === "register" ? 8 : 1}
+                name="password"
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Password"
                 required

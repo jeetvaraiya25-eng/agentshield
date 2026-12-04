@@ -33,6 +33,19 @@ test("the demonstration is a labeled local sequence and does not call the networ
   assert.equal(source.includes("services/api"), false);
 });
 
+test("the public phone menu is a fixed header control and a full-width panel", () => {
+  const nav = readFileSync(new URL("../src/public/PublicNav.jsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/public/public.css", import.meta.url), "utf8");
+  assert.match(nav, /aria-label=\{open \? "Close menu" : "Open menu"\}/);
+  assert.equal(nav.includes(">Open menu<"), false);
+  assert.equal(nav.includes(">Close menu<"), false);
+  const mobile = css.slice(css.lastIndexOf("@media (max-width: 768px)"));
+  assert.match(mobile, /\.public-menu-button \{[^}]*width: 44px/);
+  assert.match(mobile, /\.public-nav nav \{[^}]*width: calc\(100% - 24px\)/);
+  assert.match(mobile, /justify-self: stretch/);
+  assert.match(mobile, /text-align: left/);
+});
+
 test("the public page reads recorded evidence and does not request private data", () => {
   const snapshot = JSON.parse(readFileSync(new URL("../src/data/security-evaluation-snapshot.json", import.meta.url), "utf8"));
   const evidence = publicEvidence(snapshot);

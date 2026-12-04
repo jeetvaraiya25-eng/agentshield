@@ -66,6 +66,8 @@ const SHAPES = {
     </>
   ),
   moon: <path d="M16 3.2A7.5 7.5 0 1 0 20.8 14 6.2 6.2 0 0 1 16 3.2Z" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
 };
 
 export function LineMark({ name }) {
