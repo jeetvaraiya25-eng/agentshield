@@ -227,6 +227,44 @@ def test_another_agent_cannot_read_or_execute_the_action():
     other_human.close()
 
 
+def test_invalid_stored_arguments_are_refused_without_calling_the_simulator():
+    from agentshield import RequestRejected
+    from app.security import executor
+
+    calls: list[str] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(tool)
+        return original(tool, action, arguments)
+
+    human = _human()
+    account = _account(human)
+    created = _agent(human, account, "sdk-invalid-arguments")
+    _policy(human, account, created["id"], "email", "send", "ALLOW")
+    client, transport = _sdk(created)
+    submitted = client.submit("email", "send", {"to": "not-an-email", "subject": "Hello", "body": "A short note"})
+    executor.invoke = wrapped
+    try:
+        with pytest.raises(RequestRejected) as raised:
+            client.execute(submitted.id)
+    finally:
+        executor.invoke = original
+    assert raised.value.status_code == 403
+    assert raised.value.action_id == submitted.id
+    assert str(raised.value) == "The backend rejected the stored arguments."
+    assert calls == []
+    assert transport.calls.count(("POST", f"/actions/{submitted.id}/execute")) == 1
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, submitted.id)
+        audits = db.scalars(select(AuditLog).where(AuditLog.action_request_id == submitted.id)).all()
+    assert row is not None
+    assert row.execution_status == "prevented"
+    assert any(item.event_type == "execution_prevented" and item.detail.get("reason") == "invalid_arguments" for item in audits)
+    client.close()
+    human.close()
+
+
 def test_resume_is_read_only_and_a_withheld_execute_is_not_retried():
     from agentshield import UncertainExecution
 

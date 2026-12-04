@@ -308,6 +308,46 @@ def test_http_errors_map_without_exposing_server_text():
         client.close()
 
 
+def test_invalid_argument_refusal_is_definite_and_other_403s_stay_uncertain():
+    detail = "The stored arguments are not valid for this tool."
+    client, requests = _client(lambda _request: _json(403, {"detail": detail}))
+    with pytest.raises(RequestRejected) as refused:
+        client.execute(ACTION)
+    assert refused.value.status_code == 403
+    assert refused.value.action_id == uuid.UUID(ACTION)
+    assert str(refused.value) == "The backend rejected the stored arguments."
+    assert detail not in str(refused.value)
+    assert len(requests) == 1
+    client.close()
+
+    for payload in (
+        {"detail": "The stored arguments are not valid for this tool"},
+        {"detail": f"{detail} {LEAK}"},
+        {"detail": "This refusal is not recognized."},
+    ):
+        client, requests = _client(lambda _request, payload=payload: _json(403, payload))
+        with pytest.raises(UncertainExecution) as uncertain:
+            client.execute(ACTION)
+        assert uncertain.value.action_id == uuid.UUID(ACTION)
+        assert uncertain.value.status_code == 403
+        assert LEAK not in str(uncertain.value)
+        assert len(requests) == 1
+        client.close()
+
+    client, requests = _client(lambda _request: _json(403, {"detail": "A blocked action cannot be executed."}))
+    with pytest.raises(PolicyDenied) as denied:
+        client.execute(ACTION)
+    assert denied.value.status_code == 403
+    assert len(requests) == 1
+    client.close()
+
+    client, requests = _client(lambda _request: _json(403, {"detail": detail}))
+    with pytest.raises(RequestRejected):
+        client.status(ACTION)
+    assert len(requests) == 1
+    client.close()
+
+
 def test_submit_and_execute_are_not_retried_or_chained():
     calls = {"count": 0}
 

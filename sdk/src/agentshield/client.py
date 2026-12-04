@@ -51,6 +51,7 @@ _POLICY_DENIED = frozenset(
         "The current policy blocks execution.",
     }
 )
+_INVALID_ARGUMENTS = "The stored arguments are not valid for this tool."
 _APPROVAL_UNAVAILABLE = frozenset(
     {
         "This action is waiting for approval.",
@@ -323,6 +324,8 @@ class AgentShield:
             raise AgentMismatch("The API key does not match the agent.", **common)
         if message in _POLICY_DENIED:
             raise PolicyDenied("The backend denied the action.", **common)
+        if message == _INVALID_ARGUMENTS:
+            raise RequestRejected("The backend rejected the stored arguments.", **common)
         if message in _APPROVAL_UNAVAILABLE:
             raise ApprovalUnavailable("The action does not have a usable approval.", **common)
         if message == _EXECUTION_CONFLICT:

@@ -131,8 +131,12 @@ class RateLimited(APIError):
 class RequestRejected(APIError):
     """The response rejected the request as invalid or too large.
 
-    The application enforces those checks before it changes an action. A
-    copied status does not prove that, and the SDK does not retry the POST.
+    HTTP 413 and HTTP 422 are the size and schema checks. The exact execute
+    detail for stored arguments that fail the tool schema is also this error.
+    That detail means the backend stored the execution as prevented and did
+    not call the simulator. Any other HTTP 403 stays uncertain on a POST.
+    A copied status does not prove which host wrote it, and the SDK does not
+    retry the POST.
     """
 
 
