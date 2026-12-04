@@ -4,9 +4,14 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
+from app.database import models  # noqa: F401
+from app.database.connection import Base, engine
 from app.main import app
 from app.security.body_limit import BodyLimitMiddleware
 from tests.auth_helpers import bearer, csrf_headers, register_user
+
+assert engine is not None
+Base.metadata.create_all(engine)
 
 client = TestClient(app)
 

@@ -6,6 +6,7 @@ its PostgreSQL connection. They do not create tables. Cleanup deletes only
 rows created by the test, and only after confirming the connected database.
 """
 
+import json
 import os
 import threading
 import uuid
@@ -759,6 +760,103 @@ def test_dashboard_counts_and_human_action_fields_stay_owner_scoped():
     assert viewed.json()["approval_effectively_expired"] is True
     assert "pg-result-secret" not in viewed.text
     assert intruder.get(f"/actions/{action_id}").status_code == 404
+    recent = body["recent_actions"]
+    assert [item["id"] for item in recent] == [action_id]
+    assert recent[0]["execution_status"] == "succeeded"
+    assert "arguments" not in recent[0]
+    assert "pg-result-secret" not in json.dumps(recent)
+    foreign_recent = intruder.get("/dashboard").json()["recent_actions"]
+    assert action_id not in {item["id"] for item in foreign_recent}
+
+
+def test_recent_actions_are_ordered_bounded_and_owner_scoped():
+    from datetime import datetime, timedelta, timezone
+
+    owner = TestClient(app)
+    intruder = TestClient(app)
+    owner_account = _register(owner, "Recent Owner")
+    intruder_account = _register(intruder, "Recent Intruder")
+    created = _create_agent(owner, owner_account, "recent-pg")
+    other = _create_agent(intruder, intruder_account, "recent-other")
+    moment = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    owned_ids = []
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        for number in range(9):
+            row = ActionRequest(
+                agent_id=uuid.UUID(created["id"]),
+                tool="database",
+                action="read",
+                arguments={"table": "customers", "limit": 1, "secret": "pg-argument-secret"},
+                decision="ALLOW",
+                status="allowed",
+                execution_status="succeeded",
+                created_at=moment + timedelta(minutes=number),
+            )
+            db.add(row)
+            db.flush()
+            owned_ids.append(str(row.id))
+        foreign = ActionRequest(
+            agent_id=uuid.UUID(other["id"]),
+            tool="payments",
+            action="charge",
+            arguments={"secret": "pg-argument-secret"},
+            decision="BLOCK",
+            status="blocked",
+            execution_status="prevented",
+            created_at=moment + timedelta(hours=1),
+        )
+        db.add(foreign)
+        db.commit()
+        foreign_id = str(foreign.id)
+    dashboard = owner.get("/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+    recent = dashboard.json()["recent_actions"]
+    assert [item["id"] for item in recent] == list(reversed(owned_ids[1:]))
+    assert len(recent) == 8
+    assert all(item["agent_id"] == created["id"] for item in recent)
+    assert all("arguments" not in item for item in recent)
+    assert "pg-argument-secret" not in dashboard.text
+    assert foreign_id not in dashboard.text
+    intruder_recent = intruder.get("/dashboard").json()["recent_actions"]
+    assert [item["id"] for item in intruder_recent] == [foreign_id]
+
+
+def test_database_read_replay_invokes_the_simulator_once(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Database Replay")
+    created = _create_agent(owner, account, "database-replay")
+    _create_policy(owner, account, created["id"], "database", "read", "ALLOW")
+    submitted = TestClient(app).post(
+        "/actions",
+        json={
+            "agent_id": created["id"],
+            "tool": "database",
+            "action": "read",
+            "arguments": {"table": "customers", "limit": 1},
+        },
+        headers=bearer(created["api_key"]),
+    )
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    first = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    second = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    assert first.status_code == 200, first.text
+    assert first.json()["result"] == {"outcome": "read", "row_count": 1}
+    assert second.status_code == 409, second.text
+    assert second.json()["detail"]["message"] == "This action cannot be executed again."
+    assert second.json()["detail"]["execution_status"] == "succeeded"
+    assert calls == [1]
 
 
 def test_agent_status_is_owner_key_scoped_and_read_only():

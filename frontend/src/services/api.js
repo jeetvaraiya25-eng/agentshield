@@ -4,22 +4,26 @@ import { isUncertainStatus, messageFromPayload, transportErrorFields } from "./e
 const baseUrl = "/api";
 let csrfTokenInMemory = "";
 const readsInFlight = new Map();
-const agentListCache = { at: 0, value: null };
+const agentListCache = { at: 0, value: null, generation: 0 };
 const AGENT_LIST_TTL_MS = 15000;
+let sessionGeneration = 0;
 
 export function clearSessionReads() {
+  sessionGeneration += 1;
   readsInFlight.clear();
   agentListCache.at = 0;
   agentListCache.value = null;
+  agentListCache.generation = sessionGeneration;
 }
 
-function shareBrowserRead(key, start) {
+function shareBrowserRead(key, generation, start) {
   const existing = readsInFlight.get(key);
-  if (existing) return existing;
+  if (existing && existing.generation === generation) return existing.promise;
   const promise = Promise.resolve().then(start);
-  readsInFlight.set(key, promise);
+  readsInFlight.set(key, { generation, promise });
   const finish = () => {
-    if (readsInFlight.get(key) === promise) readsInFlight.delete(key);
+    const current = readsInFlight.get(key);
+    if (current && current.promise === promise) readsInFlight.delete(key);
   };
   promise.then(finish, finish);
   return promise;
@@ -61,14 +65,21 @@ export async function sendRequest(path, options = {}, dependencies = {}) {
   const method = options.method || "GET";
   const mutating = method === "POST" || method === "PATCH" || method === "DELETE";
   const browserRead = !mutating && !dependencies.fetchImpl;
-  if (browserRead && path === "/agents?limit=20" && agentListCache.value && Date.now() - agentListCache.at < AGENT_LIST_TTL_MS) {
+  const generation = sessionGeneration;
+  if (
+    browserRead &&
+    path === "/agents?limit=20" &&
+    agentListCache.value &&
+    agentListCache.generation === generation &&
+    Date.now() - agentListCache.at < AGENT_LIST_TTL_MS
+  ) {
     return agentListCache.value;
   }
-  if (!browserRead) return sendRequestOnce(path, options, dependencies, method, mutating);
-  return shareBrowserRead(`${method} ${path}`, () => sendRequestOnce(path, options, dependencies, method, mutating));
+  if (!browserRead) return sendRequestOnce(path, options, dependencies, method, mutating, generation);
+  return shareBrowserRead(`${method} ${path}`, generation, () => sendRequestOnce(path, options, dependencies, method, mutating, generation));
 }
 
-async function sendRequestOnce(path, options, dependencies, method, mutating) {
+async function sendRequestOnce(path, options, dependencies, method, mutating, generation) {
   if (mutating && dependencies.skipWarmup !== true) {
     try {
       await sendRequest("/health", { method: "GET" }, { ...dependencies, skipWarmup: true });
@@ -128,9 +139,10 @@ async function sendRequestOnce(path, options, dependencies, method, mutating) {
   if (dependencies.capturePage) {
     const items = Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : [];
     const page = { items, page: readPageHeaders(response.headers, payload), data: payload };
-    if (!dependencies.fetchImpl && path === "/agents?limit=20") {
+    if (!dependencies.fetchImpl && path === "/agents?limit=20" && generation === sessionGeneration) {
       agentListCache.value = page;
       agentListCache.at = Date.now();
+      agentListCache.generation = generation;
     }
     return page;
   }
@@ -186,11 +198,13 @@ export const api = {
   },
   dashboard: () => request("/dashboard"),
   login: async (credentials) => {
+    clearSessionReads();
     const session = await request("/auth/login", { method: "POST", body: credentials });
     rememberCsrf(session?.csrf_token || "");
     return session;
   },
   register: async (details) => {
+    clearSessionReads();
     const session = await request("/auth/register", { method: "POST", body: details });
     rememberCsrf(session?.csrf_token || "");
     return session;

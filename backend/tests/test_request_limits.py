@@ -5,10 +5,15 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
+from app.database import models  # noqa: F401
+from app.database.connection import Base, engine
 from app.main import app
 from app.security import credentials, request_limits
 from app.security.request_limits import PRODUCTION, Limits, RequestGate, gate
 from tests.auth_helpers import register_user
+
+assert engine is not None
+Base.metadata.create_all(engine)
 
 
 def test_exact_window_concurrency_and_memory_bounds():
