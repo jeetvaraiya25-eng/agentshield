@@ -261,6 +261,28 @@ def test_sequential_replay_returns_the_stored_result(monkeypatch):
     assert "execution_replayed" in [row.event_type for row in _audits(action_id)]
 
 
+def test_database_read_replay_does_not_invoke_the_simulator_twice(monkeypatch):
+    calls: list[int] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    agent_id, action_id = _allow_action("database", "read", {"table": "customers", "limit": 1})
+    first = _execute(agent_id, action_id)
+    second = _execute(agent_id, action_id)
+    assert first.status_code == 200, first.text
+    assert first.json()["result"] == {"outcome": "read", "row_count": 1}
+    assert second.status_code == 409, second.text
+    assert second.json()["detail"]["message"] == "This action cannot be executed again."
+    assert second.json()["detail"]["execution_status"] == "succeeded"
+    assert calls == [1]
+    assert _row(action_id).execution_status == "succeeded"
+    assert "execution_replayed" in [row.event_type for row in _audits(action_id)]
+
+
 def test_invalid_and_revoked_credentials_are_rejected(monkeypatch):
     calls: list[str] = []
     monkeypatch.setattr(executor, "invoke", lambda *args, **kwargs: calls.append("called"))

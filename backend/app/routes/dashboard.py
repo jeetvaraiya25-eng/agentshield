@@ -1,9 +1,10 @@
 """Owner-scoped counts for the human dashboard.
 
-A successful request runs five business statements: one agent aggregate, one
-action aggregate, one approval aggregate, then the audit count and the audit
-page of at most ten rows. Authentication runs its own session and user reads
-before those statements. The five business statements are not one snapshot.
+A successful request runs six business statements: one agent aggregate, one
+action aggregate, one approval aggregate, one page of at most eight current
+actions, then the audit count and the audit page of at most ten rows.
+Authentication runs its own session and user reads before those statements.
+The six business statements are not one snapshot.
 A write that commits between them can appear in one group and not another.
 Inside a single aggregate, every row is counted once, so that group's counts
 add up to its total.
@@ -29,6 +30,7 @@ from app.schemas.dashboard import (
     DashboardRead,
     DecisionCounts,
     ExecutionCounts,
+    RecentActionRead,
 )
 from app.security.access import database_unavailable
 from app.security.dependencies import HumanAuth, get_current_user
@@ -55,6 +57,7 @@ def get_dashboard(
         agents = _agent_counts(db, auth.user.id)
         actions = _action_counts(db, auth.user.id)
         approvals = _approval_counts(db, auth.user.id, now, cutoff)
+        recent_actions = _recent_actions(db, auth.user.id)
         recent, _total = _select_page(db, auth.user.id, None, None, None, None, None, None, 10, 0)
     except SQLAlchemyError:
         db.rollback()
@@ -63,12 +66,38 @@ def get_dashboard(
         agents=agents,
         actions=actions,
         approvals=approvals,
+        recent_actions=recent_actions,
         recent_activity=[_public_event(audit, action_agent_id) for audit, action_agent_id in recent],
     )
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _recent_actions(db: Session, owner_id: UUID) -> list[RecentActionRead]:
+    """Return the newest owned actions, one row each, with their current state."""
+    rows = db.execute(
+        select(ActionRequest, Agent.name)
+        .join(Agent, ActionRequest.agent_id == Agent.id)
+        .where(Agent.owner_user_id == owner_id)
+        .order_by(ActionRequest.created_at.desc(), ActionRequest.id.desc())
+        .limit(8)
+    ).all()
+    return [
+        RecentActionRead(
+            id=action.id,
+            agent_id=action.agent_id,
+            agent_name=name,
+            tool=action.tool,
+            action=action.action,
+            decision=action.decision,
+            status=action.status,
+            execution_status=action.execution_status,
+            created_at=action.created_at,
+        )
+        for action, name in rows
+    ]
 
 
 def _agent_counts(db: Session, owner_id: UUID) -> AgentCounts:

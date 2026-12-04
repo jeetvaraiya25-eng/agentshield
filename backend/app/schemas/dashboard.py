@@ -4,6 +4,9 @@ Policy decisions, action lifecycle, approval history, approval expiry, and
 execution status are separate. An ALLOW decision is not an execution success.
 """
 
+from datetime import datetime
+from uuid import UUID
+
 from pydantic import BaseModel
 
 from app.schemas.logs import AuditEventRead
@@ -80,10 +83,29 @@ class ApprovalStatistics(BaseModel):
     effectively_expired: int
 
 
+class RecentActionRead(BaseModel):
+    """One stored action and its current recorded state.
+
+    This is not an audit event. Repeated events for the same action are not
+    included. Arguments and resources stay off this summary.
+    """
+
+    id: UUID
+    agent_id: UUID
+    agent_name: str
+    tool: str
+    action: str
+    decision: str | None
+    status: str
+    execution_status: str | None
+    created_at: datetime
+
+
 class DashboardRead(BaseModel):
-    """Counts and the newest sanitized audit events for one human owner."""
+    """Counts, the newest actions, and the newest sanitized audit events."""
 
     agents: AgentCounts
     actions: ActionStatistics
     approvals: ApprovalStatistics
+    recent_actions: list[RecentActionRead]
     recent_activity: list[AuditEventRead]

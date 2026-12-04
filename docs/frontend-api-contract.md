@@ -436,7 +436,7 @@ const dashboard = await fetch("http://localhost:8000/dashboard", {
 const counts = await dashboard.json();
 ```
 
-The response has `agents`, `actions`, `approvals`, and `recent_activity`.
+The response has `agents`, `actions`, `approvals`, `recent_actions`, and `recent_activity`.
 
 `agents` is `total`, `active`, `inactive`, and `other`. Those three status counts add up to `total`.
 
@@ -452,9 +452,9 @@ The response has `agents`, `actions`, `approvals`, and `recent_activity`.
 
 Use `actionable_pending` for approvals a person can still decide. Use `pending_expired` for pending rows whose decision window has closed. An expired approval remains in `pending` or `approved` because those fields are the stored decision. `approved_expired` includes an approved row with no `expires_at`.
 
-`recent_activity` is the newest 10 audit events for this user, using the same sanitizer as `GET /audit-logs`.
+`recent_actions` is the newest 8 owned action requests. Each row is one action and its current decision, lifecycle, and execution status. It does not include arguments or resources. `recent_activity` remains the newest 10 audit events for this user, using the same sanitizer as `GET /audit-logs`. Do not treat the audit events as the current action list.
 
-Counts inside one group come from one database query. The agent, action, approval, and recent-activity reads are separate. A change that commits while the dashboard request is running can appear in one group and not another. Do not treat the whole response as one frozen transaction.
+Counts inside one group come from one database query. The agent, action, approval, recent-action, and recent-activity reads are separate. A change that commits while the dashboard request is running can appear in one group and not another. Do not treat the whole response as one frozen transaction.
 
 ## Empty states and errors
 

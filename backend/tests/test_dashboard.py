@@ -238,6 +238,52 @@ def test_recent_activity_is_limited_and_sanitized(monkeypatch):
     assert foreign_action_id not in response.text
     assert "000000000099" not in response.text
     assert SECRET not in response.text
+    assert response.json()["recent_actions"] == []
+
+
+def test_recent_actions_keep_one_current_row_per_action(monkeypatch):
+    monkeypatch.setattr(dashboard, "_now", lambda: NOW)
+    owner, account = _client("Dash Current Actions")
+    agent_id = uuid.UUID(_agent(owner, account, "current-agent"))
+    older = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    newer = datetime(2026, 5, 2, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        first = ActionRequest(
+            agent_id=agent_id,
+            tool="database",
+            action="read",
+            arguments={"table": "customers", "limit": 1},
+            decision="ALLOW",
+            status="allowed",
+            execution_status="succeeded",
+            created_at=older,
+        )
+        second = ActionRequest(
+            agent_id=agent_id,
+            tool="payments",
+            action="charge",
+            arguments={"amount": 20, "currency": "USD"},
+            decision="REQUIRE_APPROVAL",
+            status="approved",
+            execution_status="succeeded",
+            created_at=newer,
+        )
+        db.add_all([first, second])
+        db.flush()
+        db.add_all([
+            AuditLog(agent_id=agent_id, action_request_id=first.id, event_type="execution_claimed", created_at=older, detail={}),
+            AuditLog(agent_id=agent_id, action_request_id=first.id, event_type="execution_succeeded", created_at=newer, detail={}),
+        ])
+        db.commit()
+        first_id = str(first.id)
+    body = owner.get("/dashboard").json()
+    assert [item["tool"] for item in body["recent_actions"]] == ["payments", "database"]
+    database_row = body["recent_actions"][1]
+    assert database_row["id"] == first_id
+    assert database_row["execution_status"] == "succeeded"
+    assert database_row["decision"] == "ALLOW"
+    assert "arguments" not in database_row
+    assert len(body["recent_activity"]) >= 2
 
 
 def test_human_action_response_adds_safe_execution_fields():
