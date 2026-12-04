@@ -161,58 +161,150 @@ export function Icon({ name, size = 20, className = "" }) {
   );
 }
 
-export function AgentPicker({ agents, value, onChange }) {
+export function OptionMenu({ buttonId, labelledBy, options, value, onChange, icon = false }) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const root = useRef(null);
-  const selected = agents.find((agent) => agent.id === value);
+  const triggerRef = useRef(null);
+  const optionRefs = useRef([]);
+  const suppressToggle = useRef(false);
+  const optionsRef = useRef(options);
+  const valueRef = useRef(value);
+  optionsRef.current = options;
+  valueRef.current = value;
+  const selected = options.find((item) => item.id === value) || options[0];
+  const valueId = `${buttonId}-value`;
+  const listId = `${buttonId}-list`;
 
   useEffect(() => {
     if (!open) return undefined;
-    function onPointer(event) {
+    const index = Math.max(0, optionsRef.current.findIndex((item) => item.id === valueRef.current));
+    setActiveIndex(index);
+    const frame = requestAnimationFrame(() => optionRefs.current[index]?.focus());
+    function onPointerDown(event) {
       if (!root.current?.contains(event.target)) setOpen(false);
     }
-    function onKey(event) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointerDown);
     return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(frame);
+      document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [open]);
 
   function choose(next) {
+    suppressToggle.current = Date.now();
     onChange(next);
     setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  function move(event, direction) {
+    event.preventDefault();
+    event.stopPropagation();
+    const count = options.length;
+    if (!count) return;
+    const next = direction === "home"
+      ? 0
+      : direction === "end"
+        ? count - 1
+        : (activeIndex + direction + count) % count;
+    setActiveIndex(next);
+    optionRefs.current[next]?.focus();
+  }
+
+  function onKeyDown(event) {
+    if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      event.preventDefault();
+      setOpen(true);
+      return;
+    }
+    if (!open) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    } else if (event.key === "ArrowDown") move(event, 1);
+    else if (event.key === "ArrowUp") move(event, -1);
+    else if (event.key === "Home") move(event, "home");
+    else if (event.key === "End") move(event, "end");
+    else if ((event.key === "Enter" || event.key === " ") && event.target !== triggerRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      const option = options[activeIndex];
+      if (option) choose(option.id);
+    }
   }
 
   return (
-    <div className={`agent-picker${open ? " is-open" : ""}`} ref={root}>
+    <div className={`agent-picker${open ? " is-open" : ""}`} onKeyDown={onKeyDown} ref={root}>
       <button
+        aria-controls={open ? listId : undefined}
         aria-expanded={open}
         aria-haspopup="listbox"
+        aria-labelledby={labelledBy ? `${labelledBy} ${valueId}` : undefined}
         className="agent-picker-button"
-        onClick={() => setOpen((current) => !current)}
+        id={buttonId}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (Date.now() - suppressToggle.current < 350) return;
+          setOpen((current) => !current);
+        }}
+        ref={triggerRef}
         type="button"
       >
-        <Icon name="agents" size={16} />
-        <span>{selected?.name || "Select an agent"}</span>
+        {icon && <Icon name="agents" size={16} />}
+        <span id={valueId}>{selected?.label || "Select an agent"}</span>
       </button>
       {open && (
-        <ul className="agent-picker-menu" role="listbox">
-          <li>
-            <button aria-selected={!value} onClick={() => choose("")} role="option" type="button">Select an agent</button>
-          </li>
-          {agents.map((agent) => (
-            <li key={agent.id}>
-              <button aria-selected={value === agent.id} onClick={() => choose(agent.id)} role="option" type="button">{agent.name}</button>
+        <ul aria-labelledby={labelledBy || undefined} className="agent-picker-menu" id={listId} role="listbox">
+          {options.map((item, index) => (
+            <li key={item.id || "empty"} role="presentation">
+              <button
+                aria-selected={item.id === value}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (event.currentTarget.dataset.picked === "1") {
+                    delete event.currentTarget.dataset.picked;
+                    return;
+                  }
+                  choose(item.id);
+                }}
+                onMouseDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onPointerUp={(event) => {
+                  if (event.pointerType === "mouse") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.currentTarget.dataset.picked = "1";
+                  choose(item.id);
+                }}
+                ref={(node) => { optionRefs.current[index] = node; }}
+                role="option"
+                tabIndex={index === activeIndex ? 0 : -1}
+                type="button"
+              >
+                {item.label}
+              </button>
             </li>
           ))}
         </ul>
       )}
     </div>
   );
+}
+
+export function AgentPicker({ agents, buttonId = "agent-picker", labelledBy, value, onChange }) {
+  const options = [
+    { id: "", label: "Select an agent" },
+    ...agents.map((agent) => ({ id: agent.id, label: agent.name })),
+  ];
+  return <OptionMenu buttonId={buttonId} icon labelledBy={labelledBy} onChange={onChange} options={options} value={value || ""} />;
 }
 
 export function Button({ children, variant = "primary", size = "md", className = "", ...props }) {

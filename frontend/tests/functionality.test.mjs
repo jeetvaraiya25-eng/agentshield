@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { api, listQuery, sendRequest } from "../src/services/api.js";
-import { appendUnique } from "../src/services/pagination.js";
+import { appendUnique, pageForIdentity } from "../src/services/pagination.js";
 import { additionalCredentialKeepsOlderKeys, credentialCanAuthorize, presentCredential, releaseOneTimeSecret } from "../src/services/credentials.js";
 import { isWildcard, validatePolicyCreate, validatePolicyUpdate } from "../src/services/policies.js";
 import { formatAppHash, parseAppHash } from "../src/services/navigation.js";
@@ -17,6 +17,10 @@ test("pagination keeps the cursor and offset apart and preserves repeated values
   const repeated = listQuery({ status: ["pending", "pending"] }, { limit: 20, offset: 20 });
   assert.equal(new URLSearchParams(repeated.slice(1)).getAll("status").length, 2);
   assert.deepEqual(appendUnique([{ id: "a" }], [{ id: "a" }, { id: "b" }]).map((item) => item.id), ["a", "b"]);
+  const previous = { loadedIdentity: "agent-a", items: [{ id: "policy-a" }], page: { total: 1 }, loading: false, loadingMore: false, error: null };
+  assert.deepEqual(pageForIdentity("agent-b", previous).items, []);
+  assert.equal(pageForIdentity("agent-b", previous).loading, true);
+  assert.equal(pageForIdentity("agent-a", previous).items[0].id, "policy-a");
 });
 
 test("one-time credentials are cleared and do not imply older keys were revoked", () => {

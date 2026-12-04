@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Button, EmptyState, Icon, PageHeading, Panel } from "../components/Ui.jsx";
+import React, { useEffect, useMemo, useState } from "react";
+import { Button, EmptyState, Icon, OptionMenu, PageHeading, Panel } from "../components/Ui.jsx";
 import snapshot from "../data/security-evaluation-snapshot.json";
 import { catalogParts, displayValue, filterScenarios, metricPercent, paginate, shareLabel, stateLabel } from "./evaluation-view.js";
 
@@ -43,45 +43,6 @@ const CLASSIFICATIONS = [
   { id: "conditional", label: "Conditional" },
   { id: "integrity", label: "Integrity" },
 ];
-
-function FilterMenu({ label, value, options, onChange }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef(null);
-  const selected = options.find((item) => item.id === value) || options[0];
-
-  useEffect(() => {
-    if (!open) return undefined;
-    function onPointer(event) {
-      if (!root.current?.contains(event.target)) setOpen(false);
-    }
-    function onKey(event) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className={`agent-picker${open ? " is-open" : ""}`} ref={root}>
-      <button aria-expanded={open} aria-haspopup="listbox" aria-label={label} className="agent-picker-button" onClick={() => setOpen((current) => !current)} type="button">
-        <span>{selected.label}</span>
-      </button>
-      {open && (
-        <ul className="agent-picker-menu" role="listbox">
-          {options.map((item) => (
-            <li key={item.id || "all"}>
-              <button aria-selected={item.id === value} onClick={() => { onChange(item.id); setOpen(false); }} role="option" type="button">{item.label}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 function fraction(metric) {
   if (!metric || !Number.isFinite(metric.numerator) || !Number.isFinite(metric.denominator)) return "—";
@@ -265,14 +226,14 @@ export function EvaluationPage() {
             <span>Search</span>
             <input onChange={(event) => setQuery(event.target.value)} placeholder="Scenario id or recorded field" value={query} />
           </label>
-          <label className="field">
-            <span>Classification</span>
-            <FilterMenu label="Classification" onChange={setClassification} options={CLASSIFICATIONS} value={classification} />
-          </label>
-          <label className="field">
-            <span>Category</span>
-            <FilterMenu label="Category" onChange={setCategory} options={[{ id: "", label: "All categories" }, ...categories.map((item) => ({ id: item, label: item }))]} value={category} />
-          </label>
+          <div className="field">
+            <label htmlFor="evaluation-classification" id="evaluation-classification-label">Classification</label>
+            <OptionMenu buttonId="evaluation-classification" labelledBy="evaluation-classification-label" onChange={setClassification} options={CLASSIFICATIONS} value={classification} />
+          </div>
+          <div className="field">
+            <label htmlFor="evaluation-category" id="evaluation-category-label">Category</label>
+            <OptionMenu buttonId="evaluation-category" labelledBy="evaluation-category-label" onChange={setCategory} options={[{ id: "", label: "All categories" }, ...categories.map((item) => ({ id: item, label: item }))]} value={category} />
+          </div>
         </div>
         <div className="eval-table-actions">
           <Button disabled={!filtersActive} onClick={resetFilters} type="button" variant="secondary">Reset filters</Button>

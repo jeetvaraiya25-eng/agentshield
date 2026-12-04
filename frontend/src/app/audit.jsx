@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Button, EmptyState, ErrorState, formatDate, Icon, LoadingState, PageHeading, Panel } from "../components/Ui.jsx";
+import React, { useState } from "react";
+import { Button, EmptyState, ErrorState, formatDate, Icon, LoadingState, OptionMenu, PageHeading, Panel } from "../components/Ui.jsx";
 import { api } from "../services/api.js";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
 import { humanize } from "../services/records.js";
@@ -27,62 +27,6 @@ const EVENT_TYPES = [
   "execution_recovered",
 ];
 
-function FilterMenu({ label, value, options, onChange }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef(null);
-  const selected = options.find((item) => item.id === value) || options[0];
-
-  useEffect(() => {
-    if (!open) return undefined;
-    function onPointer(event) {
-      if (!root.current?.contains(event.target)) setOpen(false);
-    }
-    function onKey(event) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className={`agent-picker${open ? " is-open" : ""}`} ref={root}>
-      <button
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={label}
-        className="agent-picker-button"
-        onClick={() => setOpen((current) => !current)}
-        type="button"
-      >
-        <span>{selected.label}</span>
-      </button>
-      {open && (
-        <ul className="agent-picker-menu" role="listbox">
-          {options.map((item) => (
-            <li key={item.id || "all"}>
-              <button
-                aria-selected={item.id === value}
-                onClick={() => {
-                  onChange(item.id);
-                  setOpen(false);
-                }}
-                role="option"
-                type="button"
-              >
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 export function AuditPage({ revision = 0, onOpenAction }) {
   const [decision, setDecision] = useState("");
   const [eventType, setEventType] = useState("");
@@ -108,18 +52,18 @@ export function AuditPage({ revision = 0, onOpenAction }) {
     <div className="page-content">
       <PageHeading description="Track security decisions and agent activity." title="Audit logs" />
       <div className="audit-filters">
-        <label className="field">
-          <span>Decision</span>
-          <FilterMenu label="Decision" onChange={setDecision} options={DECISIONS} value={decision} />
-        </label>
-        <label className="field">
-          <span>Event</span>
-          <FilterMenu label="Event" onChange={setEventType} options={eventOptions} value={eventType} />
-        </label>
-        <label className="field">
-          <span>Agent</span>
-          <FilterMenu label="Agent" onChange={setAgentId} options={agentOptions} value={agentId} />
-        </label>
+        <div className="field">
+          <label htmlFor="audit-decision" id="audit-decision-label">Decision</label>
+          <OptionMenu buttonId="audit-decision" labelledBy="audit-decision-label" onChange={setDecision} options={DECISIONS} value={decision} />
+        </div>
+        <div className="field">
+          <label htmlFor="audit-event" id="audit-event-label">Event</label>
+          <OptionMenu buttonId="audit-event" labelledBy="audit-event-label" onChange={setEventType} options={eventOptions} value={eventType} />
+        </div>
+        <div className="field">
+          <label htmlFor="audit-agent" id="audit-agent-label">Agent</label>
+          <OptionMenu buttonId="audit-agent" labelledBy="audit-agent-label" onChange={setAgentId} options={agentOptions} value={agentId} />
+        </div>
       </div>
       <div className="audit-filter-actions">
         <Button disabled={!filtersActive} onClick={resetFilters} type="button" variant="secondary">Reset filters</Button>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { appendUnique } from "../services/pagination.js";
+import { appendUnique, pageForIdentity } from "../services/pagination.js";
 
 export function usePagedList(identity, loadPage) {
   const [items, setItems] = useState([]);
@@ -7,12 +7,14 @@ export function usePagedList(identity, loadPage) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
+  const [loadedIdentity, setLoadedIdentity] = useState(null);
   const requestId = useRef(0);
   const loadPageRef = useRef(loadPage);
   loadPageRef.current = loadPage;
 
   useEffect(() => {
     const id = ++requestId.current;
+    const requested = identity;
     setItems([]);
     setPage(null);
     setLoading(true);
@@ -23,11 +25,13 @@ export function usePagedList(identity, loadPage) {
         setItems(result.items || []);
         setPage(result.page || null);
         setLoading(false);
+        setLoadedIdentity(requested);
       },
       (requestError) => {
         if (id !== requestId.current) return;
         setError(requestError);
         setLoading(false);
+        setLoadedIdentity(requested);
       },
     );
   }, [identity]);
@@ -50,15 +54,14 @@ export function usePagedList(identity, loadPage) {
     }
   }
 
+  const visible = pageForIdentity(identity, { loadedIdentity, items, page, loading, loadingMore, error });
+
   return {
-    items,
-    page,
-    loading,
-    loadingMore,
-    error,
+    ...visible,
     more,
     refresh: () => {
       const id = ++requestId.current;
+      const requested = identity;
       setLoading(true);
       setError(null);
       loadPageRef.current(null).then(
@@ -67,11 +70,13 @@ export function usePagedList(identity, loadPage) {
           setItems(result.items || []);
           setPage(result.page || null);
           setLoading(false);
+          setLoadedIdentity(requested);
         },
         (requestError) => {
           if (id !== requestId.current) return;
           setError(requestError);
           setLoading(false);
+          setLoadedIdentity(requested);
         },
       );
     },

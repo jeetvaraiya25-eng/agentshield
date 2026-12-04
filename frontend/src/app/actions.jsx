@@ -13,10 +13,10 @@ export function ActionsPage({ agentId, onOpenAgents, onSelectAgent, onOpenAction
   return (
     <div className="page-content">
       <PageHeading description="Monitor your agents' actions and execution outcomes." title="Actions" />
-      <label className="field">
-        <span>Agent</span>
-        <AgentPicker agents={agents.items} onChange={onSelectAgent} value={agentId} />
-      </label>
+      <div className="field">
+        <label htmlFor="action-agent" id="action-agent-label">Agent</label>
+        <AgentPicker agents={agents.items} buttonId="action-agent" labelledBy="action-agent-label" onChange={onSelectAgent} value={agentId} />
+      </div>
       {agents.page?.nextCursor && <Button onClick={agents.more} size="sm" type="button" variant="secondary">Load more agents</Button>}
       {!agentId ? (
         <Panel className="picker-empty">

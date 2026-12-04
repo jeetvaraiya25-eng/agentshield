@@ -70,10 +70,10 @@ export function PoliciesPage({ agentId, onOpenAgents, onSelectAgent, revision = 
         description="Define what your AI agents are allowed to do."
         title="Policies"
       />
-      <label className="field">
-        <span>Agent</span>
-        <AgentPicker agents={agents.items} onChange={onSelectAgent} value={agentId} />
-      </label>
+      <div className="field">
+        <label htmlFor="policy-agent" id="policy-agent-label">Agent</label>
+        <AgentPicker agents={agents.items} buttonId="policy-agent" labelledBy="policy-agent-label" onChange={onSelectAgent} value={agentId} />
+      </div>
       {agents.page?.nextCursor && <Button onClick={agents.more} size="sm" type="button" variant="secondary">Load more agents</Button>}
       {error && <div className="inline-error page-error" role="alert">{error}</div>}
       {notice && <p className="settings-note" role="status">{notice}</p>}

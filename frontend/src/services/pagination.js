@@ -15,3 +15,16 @@ export function pageSummary(loaded, total) {
   if (!Number.isFinite(total)) return `Loaded ${loaded}. The API did not provide a total.`;
   return `Loaded ${loaded} of ${total}.`;
 }
+
+export function pageForIdentity(identity, state) {
+  if (state.loadedIdentity !== identity) {
+    return { items: [], page: null, loading: true, loadingMore: false, error: null };
+  }
+  return {
+    items: state.items,
+    page: state.page,
+    loading: state.loading,
+    loadingMore: state.loadingMore,
+    error: state.error,
+  };
+}
