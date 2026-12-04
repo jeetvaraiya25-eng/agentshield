@@ -46,6 +46,37 @@ export function safeJson(value) {
   }
 }
 
+function shortId(value) {
+  return value ? String(value).slice(0, 8) : "—";
+}
+
+export function recentDecisionView(summary) {
+  if (Array.isArray(summary?.recent_actions)) {
+    return {
+      title: "Recent decisions",
+      note: "Each row is one stored action and its current execution state.",
+      rows: summary.recent_actions.slice(0, 8).map((item) => ({
+        id: item.id,
+        agentLabel: item.agent_name || `Agent ${shortId(item.agent_id)}`,
+        operation: `${item.tool}/${item.action}`,
+        decision: item.decision,
+        execution: item.execution_status,
+      })),
+    };
+  }
+  return {
+    title: "Recent audit events",
+    note: "Each row is one recorded event. It is not the action's current state.",
+    rows: (summary?.recent_activity || []).slice(0, 8).map((item) => ({
+      id: item.id,
+      agentId: item.agent_id,
+      operation: `${item.tool}/${item.action}`,
+      decision: item.decision,
+      execution: item.execution_status,
+    })),
+  };
+}
+
 export function explanationSourceLabel(source) {
   if (source === "gemini") {
     return "Gemini-assisted. The statement words are the server's fixed sentence. Gemini did not authorize or execute the action.";

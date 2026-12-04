@@ -1,7 +1,13 @@
-export const SDK_INSTALL = `cd sdk
+export const SDK_INSTALL = `git clone https://github.com/jeetvaraiya25-eng/agentshield.git
+cd agentshield/sdk
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .`;
+pip install -e .
+
+# Windows, from the sdk directory:
+# py -3 -m venv .venv
+# .venv\\Scripts\\activate
+# py -3 -m pip install -e .`;
 
 export const SDK_SUBMIT = `from agentshield import AgentShield
 

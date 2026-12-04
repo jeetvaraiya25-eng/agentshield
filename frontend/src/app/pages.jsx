@@ -18,6 +18,7 @@ import {
   settlePolicyPreview,
 } from "../services/agent-view.js";
 import { approvalPresentation, decisionSubmissionAllowed, validateApprovalList } from "../services/approvals.js";
+import { recentDecisionView } from "../services/records.js";
 import { api } from "../services/api.js";
 import {
   Button,
@@ -121,6 +122,9 @@ function validateDashboard(value) {
     "tool",
     "action",
   ]);
+  if (value.recent_actions !== undefined) {
+    requireArray(value.recent_actions, "dashboard actions", ["id", "agent_id", "tool", "action", "created_at"]);
+  }
   return value;
 }
 
@@ -314,7 +318,7 @@ function DecisionMix({ allow, ask, block }) {
 function decisionPill(decision) {
   if (decision === "ALLOW") return ["ALLOW", "is-allow"];
   if (decision === "BLOCK") return ["BLOCK", "is-block"];
-  if (decision === "REQUIRE_APPROVAL") return ["ASK", "is-ask"];
+  if (decision === "REQUIRE_APPROVAL") return ["Require approval", "is-ask"];
   return [decision ? humanize(decision) : "—", "is-none"];
 }
 
@@ -376,7 +380,7 @@ export function DashboardPage({ onAddAgent, onOpenAgents, onViewActivity, onAgen
   const data = remote.data;
   const summary = data?.dashboard;
   const decisions = summary?.actions?.decisions;
-  const activity = summary?.recent_activity || [];
+  const recent = recentDecisionView(summary);
 
   useEffect(() => {
     if (Number.isInteger(summary?.agents?.total)) onAgentCount?.(summary.agents.total);
@@ -460,7 +464,8 @@ export function DashboardPage({ onAddAgent, onOpenAgents, onViewActivity, onAgen
             <Panel
               className="record-panel"
               actions={onViewActivity ? <button className="text-link view-all" onClick={onViewActivity} type="button">View all</button> : null}
-              title="Recent decisions"
+              description={recent.note}
+              title={recent.title}
             >
               {data.approvals.length ? (
                 <div className="request-list">
@@ -476,7 +481,7 @@ export function DashboardPage({ onAddAgent, onOpenAgents, onViewActivity, onAgen
                   ))}
                 </div>
               ) : null}
-              {activity.length ? (
+              {recent.rows.length ? (
                 <table className="record-table">
                   <thead>
                     <tr>
@@ -487,14 +492,15 @@ export function DashboardPage({ onAddAgent, onOpenAgents, onViewActivity, onAgen
                     </tr>
                   </thead>
                   <tbody>
-                    {activity.slice(0, 8).map((item) => {
+                    {recent.rows.map((item) => {
                       const [pill, tone] = decisionPill(item.decision);
+                      const agent = item.agentLabel || data.agentNames.get(item.agentId) || `Agent ${shortId(item.agentId)}`;
                       return (
                         <tr key={item.id}>
-                          <td>{data.agentNames.get(item.agent_id) || `Agent ${shortId(item.agent_id)}`}</td>
-                          <td>{item.tool}/{item.action}</td>
+                          <td>{agent}</td>
+                          <td>{item.operation}</td>
                           <td><span className={`decision-pill ${tone}`}>{pill}</span></td>
-                          <td>{item.execution_status ? humanize(item.execution_status) : "—"}</td>
+                          <td>{item.execution ? humanize(item.execution) : "—"}</td>
                         </tr>
                       );
                     })}

@@ -82,7 +82,7 @@ export function ApprovalsPage({ revision = 0, onOpenAction }) {
   return (
     <div className="page-content">
       <PageHeading
-        description="Review sensitive actions before they proceed."
+        description="Review sensitive actions before they proceed. Approving a request does not execute it. Execution is a separate request."
         title="Approvals"
       />
       <div aria-label="Approval status" className="approval-tabs" role="group">

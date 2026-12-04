@@ -92,6 +92,8 @@ export function ActionDetailPage({ actionId, onBack }) {
     let active = true;
     setLoading(true);
     setError(null);
+    setExplanation(null);
+    setExplainError("");
     api.action(actionId).then(
       (result) => {
         if (!active) return;
@@ -125,38 +127,58 @@ export function ActionDetailPage({ actionId, onBack }) {
   if (error) return <ErrorState error={error} onRetry={() => setReloadKey((value) => value + 1)} />;
   const state = actionStateView(action);
   return (
-    <div className="page-content">
-      <button className="back-link" onClick={onBack} type="button">Back to actions</button>
+    <div className="page-content action-detail">
+      <button className="back-link" onClick={onBack} type="button">
+        <Icon name="back" size={16} />
+        Back to actions
+      </button>
       <PageHeading description="These four fields come from the stored record. An allowed or approved request is not a successful execution." title={`${action.tool} / ${action.action}`} />
       <div className="stats-grid overview-stats">
-        <StateCard label="Policy decision" value={humanize(state.decision)} />
-        <StateCard label="Lifecycle" value={humanize(state.lifecycle)} />
-        <StateCard label="Approval" value={state.approval === "none" ? "None" : humanize(state.approval)} />
-        <StateCard label="Execution" value={humanize(state.execution)} />
+        <StateCard label="Policy decision" tone={state.decision} value={humanize(state.decision)} />
+        <StateCard label="Lifecycle" tone={state.lifecycle} value={humanize(state.lifecycle)} />
+        <StateCard label="Approval" tone={state.approval} value={state.approval === "none" ? "None" : humanize(state.approval)} />
+        <StateCard label="Execution" tone={state.execution} value={humanize(state.execution)} />
       </div>
-      <Panel title="Stored detail">
-        <p>{executionCopy(state.execution)}</p>
-        {state.approvalExpired && <p>The approval window is effectively expired. The stored approval status was not rewritten.</p>}
-        <p>Created {formatDate(action.created_at)}. Executed {formatDate(action.executed_at)}.</p>
-        <p>Resource: {action.resource || "None stored."}</p>
-        <pre className="safe-block">{safeJson(action.arguments)}</pre>
-        <p>Execution result: {action.execution_result ? safeJson(action.execution_result) : "None stored."}</p>
-        <p className="settings-note">If a request times out, that timeout is not recorded here as a failure. Reload this record before deciding what happened. This page does not execute actions and does not retry them.</p>
+      <div className="detail-sections">
+        <section>
+          <h2>Record</h2>
+          <dl>
+            <div><dt>Created</dt><dd>{formatDate(action.created_at)}</dd></div>
+            <div><dt>Executed</dt><dd>{formatDate(action.executed_at)}</dd></div>
+            <div><dt>Resource</dt><dd>{action.resource || "None stored."}</dd></div>
+          </dl>
+          {state.approvalExpired && <p>The approval window is effectively expired. The stored approval status was not rewritten.</p>}
+        </section>
+        <section>
+          <h2>Arguments</h2>
+          <pre className="safe-block">{safeJson(action.arguments)}</pre>
+        </section>
+        <section>
+          <h2>Execution result</h2>
+          <p>{executionCopy(state.execution)}</p>
+          {action.execution_result ? <pre className="safe-block">{safeJson(action.execution_result)}</pre> : <p>None stored.</p>}
+          {action.simulated === true && <p>This result came from the simulator. It is not a real-world side effect.</p>}
+        </section>
+      </div>
+      <section className="explanation-panel">
+        <h2>Decision explanation</h2>
+        <p>An explanation describes the stored snapshot. It does not change authorization and it does not execute the action.</p>
+        <p>If a request times out, that timeout is not recorded here as a failure. Reload this record before deciding what happened. This page does not retry actions.</p>
         <Button disabled={explaining} onClick={explain} type="button">{explaining ? "Requesting explanation…" : "Explain this decision"}</Button>
+        {explaining && <p role="status">Requesting the stored explanation…</p>}
         {explainError && <div className="inline-error page-error" role="alert">{explainError}</div>}
         {explanation && (
-          <div>
+          <div className="explanation-body">
             <p>{explanation.explanation}</p>
             <p>{explanation.review_guidance}</p>
             <p>{explanationSourceLabel(explanation.explanation_source)}</p>
-            <p className="settings-note">An explanation describes the stored snapshot. It does not change the policy decision, authorize the action, or execute it.</p>
           </div>
         )}
-      </Panel>
+      </section>
     </div>
   );
 }
 
-function StateCard({ label, value }) {
-  return <article className="stat-card"><div className="stat-copy"><div className="stat-label">{label}</div><div className="stat-value stat-value-text">{value}</div></div></article>;
+function StateCard({ label, tone, value }) {
+  return <article className={`stat-card is-${tone}`}><div className="stat-copy"><div className="stat-label">{label}</div><div className="stat-value stat-value-text">{value}</div></div></article>;
 }

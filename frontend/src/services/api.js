@@ -3,6 +3,27 @@ import { isUncertainStatus, messageFromPayload, transportErrorFields } from "./e
 
 const baseUrl = "/api";
 let csrfTokenInMemory = "";
+const readsInFlight = new Map();
+const agentListCache = { at: 0, value: null };
+const AGENT_LIST_TTL_MS = 15000;
+
+export function clearSessionReads() {
+  readsInFlight.clear();
+  agentListCache.at = 0;
+  agentListCache.value = null;
+}
+
+function shareBrowserRead(key, start) {
+  const existing = readsInFlight.get(key);
+  if (existing) return existing;
+  const promise = Promise.resolve().then(start);
+  readsInFlight.set(key, promise);
+  const finish = () => {
+    if (readsInFlight.get(key) === promise) readsInFlight.delete(key);
+  };
+  promise.then(finish, finish);
+  return promise;
+}
 
 export class ApiError extends Error {
   constructor(message, status = 0, options = {}) {
@@ -39,6 +60,15 @@ export function clearCsrf() {
 export async function sendRequest(path, options = {}, dependencies = {}) {
   const method = options.method || "GET";
   const mutating = method === "POST" || method === "PATCH" || method === "DELETE";
+  const browserRead = !mutating && !dependencies.fetchImpl;
+  if (browserRead && path === "/agents?limit=20" && agentListCache.value && Date.now() - agentListCache.at < AGENT_LIST_TTL_MS) {
+    return agentListCache.value;
+  }
+  if (!browserRead) return sendRequestOnce(path, options, dependencies, method, mutating);
+  return shareBrowserRead(`${method} ${path}`, () => sendRequestOnce(path, options, dependencies, method, mutating));
+}
+
+async function sendRequestOnce(path, options, dependencies, method, mutating) {
   if (mutating && dependencies.skipWarmup !== true) {
     try {
       await sendRequest("/health", { method: "GET" }, { ...dependencies, skipWarmup: true });
@@ -97,7 +127,12 @@ export async function sendRequest(path, options = {}, dependencies = {}) {
   }
   if (dependencies.capturePage) {
     const items = Array.isArray(payload) ? payload : Array.isArray(payload?.items) ? payload.items : [];
-    return { items, page: readPageHeaders(response.headers, payload), data: payload };
+    const page = { items, page: readPageHeaders(response.headers, payload), data: payload };
+    if (!dependencies.fetchImpl && path === "/agents?limit=20") {
+      agentListCache.value = page;
+      agentListCache.at = Date.now();
+    }
+    return page;
   }
   return payload;
 }
@@ -161,14 +196,22 @@ export const api = {
     return session;
   },
   logout: async () => {
+    clearSessionReads();
     await request("/auth/logout", { method: "POST", csrf: true });
     clearCsrf();
   },
   agents: () => request("/agents"),
   agent: (agentId) => request(`/agents/${encodeURIComponent(agentId)}`),
-  createAgent: (details) => request("/agents", { method: "POST", body: details, csrf: true }),
-  updateAgent: (agentId, details) =>
-    request(`/agents/${encodeURIComponent(agentId)}`, { method: "PATCH", body: details, csrf: true }),
+  createAgent: async (details) => {
+    const created = await request("/agents", { method: "POST", body: details, csrf: true });
+    clearSessionReads();
+    return created;
+  },
+  updateAgent: async (agentId, details) => {
+    const updated = await request(`/agents/${encodeURIComponent(agentId)}`, { method: "PATCH", body: details, csrf: true });
+    clearSessionReads();
+    return updated;
+  },
   policies: (agentId) => request(`/policies/${encodeURIComponent(agentId)}`),
   createPolicy: (details) => request("/policies", { method: "POST", body: details, csrf: true }),
   updatePolicy: (policyId, details) =>

@@ -22,6 +22,17 @@ const STEPS = [
 const FLOW = ["AI agent", "AgentShield SDK", "AgentShield API", "Policy evaluation"];
 
 export function DevelopersPage({ onOpenAgents }) {
+  const [activeSection, setActiveSection] = useState(SDK_SECTIONS[0][0]);
+  useEffect(() => {
+    const nodes = SDK_SECTIONS.map(([id]) => document.getElementById(id)).filter(Boolean);
+    if (!nodes.length || typeof IntersectionObserver !== "function") return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).at(-1);
+      if (visible?.target?.id) setActiveSection(visible.target.id);
+    }, { rootMargin: "-15% 0px -55% 0px", threshold: 0.15 });
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, []);
   return (
     <div className="page-content sdk-page">
       <header className="sdk-header">
@@ -38,7 +49,7 @@ export function DevelopersPage({ onOpenAgents }) {
       <p className="sdk-note">Installed from the sdk directory in this repository. It is not a PyPI package.</p>
       <nav aria-label="SDK sections" className="sdk-nav">
         {SDK_SECTIONS.map(([id, label]) => (
-          <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })} type="button">{label}</button>
+          <button aria-current={activeSection === id ? "true" : undefined} className={activeSection === id ? "is-current" : undefined} key={id} onClick={() => { setActiveSection(id); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); }} type="button">{label}</button>
         ))}
       </nav>
 
@@ -66,7 +77,7 @@ export function DevelopersPage({ onOpenAgents }) {
           <CodeBlock code={INSTALL_CODE} label="Terminal" language="shell" />
         </Panel>
         <Panel title="Configure the client">
-          <p className="sdk-note">Read the API key, agent ID, and backend URL from the environment. Do not hardcode the key. For local development, HTTP is accepted only for localhost, 127.0.0.1, and ::1. A deployed backend must use HTTPS. The client rejects a URL that contains credentials, a query, or a fragment.</p>
+          <p className="sdk-note">Read the API key, agent ID, and backend URL from the environment. Do not hardcode the key. Local development uses http://127.0.0.1:8000. The deployed service uses https://agentshield-five-theta.vercel.app/api. HTTP is accepted only for localhost, 127.0.0.1, and ::1. The client rejects a URL that contains credentials, a query, or a fragment.</p>
           <CodeBlock code={CODE_EXAMPLES[0].code} label="client.py" language="python" />
         </Panel>
       </section>
@@ -117,7 +128,7 @@ export function DevelopersPage({ onOpenAgents }) {
           <div className="sdk-decisions">
             <article className="is-allow"><h3>ALLOW</h3><p>Authorization only. The stored action is eligible for a separate execution request.</p></article>
             <article className="is-block"><h3>BLOCK</h3><p>Authorization denied. Execution is prevented.</p></article>
-            <article className="is-ask"><h3>REQUIRE_APPROVAL</h3><p>Authorization waits for a human decision. The SDK cannot approve it.</p></article>
+            <article className="is-ask"><h3>REQUIRE_APPROVAL</h3><p>Human review is required. After approval, the action may be eligible for a separate execution request. The SDK cannot approve it.</p></article>
           </div>
         </div>
         <p className="sdk-note">Authorization and approval do not themselves execute an action. Execution remains subject to server-side checks. AgentShield does not control a tool the agent calls directly outside this path.</p>
