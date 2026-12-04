@@ -514,6 +514,8 @@ body[data-theme="dark"] .auth-logo .brand-logo-name { color: #e7eef3; }
 .agent-permission-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text); font-size: 10px; }
 .agent-more-rules { color: var(--text-muted); font-size: 9px; }
 .agent-no-rules { padding: 14px 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
+.agent-preview-loading, .agent-preview-failed { display: flex; align-items: center; gap: 8px; }
+.agent-preview-loading .spinner { width: 12px; height: 12px; flex: 0 0 auto; }
 .agent-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 9px; }
 .agent-card-footer .text-link { font-size: 10px; }
 
@@ -836,9 +838,10 @@ body[data-theme="dark"] .auth-logo .brand-logo-name { color: #e7eef3; }
 
 @media (max-width: 720px) {
   .app-shell { padding: 0; }
-  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; width: 228px; height: 100vh; border-radius: 0; transform: translateX(-105%); transition: transform .18s ease; }
+  .sidebar { position: fixed; top: 76px; right: auto; bottom: 0; left: 0; z-index: 40; width: 228px; height: auto; border-radius: 0; transform: translateX(-105%); transition: transform .18s ease; }
   .sidebar-open { transform: translateX(0); }
   .main-column { width: 100%; height: auto; min-height: 100vh; margin-left: 0; overflow: visible; border-radius: 0; }
+  .topbar { position: relative; z-index: 50; }
   .menu-button { display: inline-grid; }
   .mobile-scrim { position: fixed; z-index: 30; inset: 0; display: block; border: 0; background: #07102266; }
   .overview-grid, .detail-grid, .start-grid, .approval-tabs, .guide-cards, .audit-filters { grid-template-columns: 1fr; }
@@ -851,6 +854,7 @@ body[data-theme="dark"] .auth-logo .brand-logo-name { color: #e7eef3; }
 
 @media (max-width: 540px) {
   .topbar { height: 55px; padding: 0 13px; }
+  .sidebar { top: 55px; }
   .main-content { padding: 0 13px 20px; }
   .page-content { gap: 13px; }
   .page-heading h1, .detail-heading h1 { font-size: 21px; }

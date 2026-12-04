@@ -10,6 +10,13 @@ import {
 } from "./settings-view.js";
 import { usePagedList } from "./paging.jsx";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
+import {
+  agentCountLabel,
+  agentRuleSummary,
+  beginPolicyPreview,
+  presentPolicyPreview,
+  settlePolicyPreview,
+} from "../services/agent-view.js";
 import { approvalPresentation, decisionSubmissionAllowed, validateApprovalList } from "../services/approvals.js";
 import { api } from "../services/api.js";
 import {
@@ -527,16 +534,73 @@ function effectLabel(effect) {
   return "Unrecognized";
 }
 
+function AgentPolicyPreview({ preview, onRetry }) {
+  if (preview.status === "loading") {
+    return (
+      <div className="agent-no-rules agent-preview-loading" role="status">
+        <span aria-hidden="true" className="spinner" />
+        Loading rules…
+      </div>
+    );
+  }
+  if (preview.status === "failed") {
+    return (
+      <div className="agent-no-rules agent-preview-failed" role="alert">
+        Rules are unavailable.
+        <button className="text-link" onClick={onRetry} type="button">Retry</button>
+      </div>
+    );
+  }
+  if (preview.status === "empty") {
+    return <div className="agent-no-rules">No rules configured. Unmatched requests are blocked.</div>;
+  }
+  return (
+    <div className="agent-permissions">
+      {preview.items.map((policy) => (
+        <div className="agent-permission-row" key={policy.id}>
+          <span>{humanize(policy.action || policy.tool || policy.name)}</span>
+          <StatusPill value={effectLabel(policy.effect)} />
+        </div>
+      ))}
+      {Number.isFinite(preview.total) && preview.total > preview.items.length && (
+        <div className="agent-more-rules">+{preview.total - preview.items.length} more rules</div>
+      )}
+    </div>
+  );
+}
+
 export function AgentsPage({ onAddAgent, onManageAgent, onOpenPolicies, onOpenSdk, onAgentCount, revision = 0 }) {
   const agentsPage = usePagedList(String(revision), (cursor) => api.listAgents({ limit: PAGE_SIZE, cursor: cursor || undefined }));
-  const policyPreview = useRemoteData(async () => {
-    const pairs = await Promise.all(agentsPage.items.map(async (agent) => {
+  const previewIdentity = agentsPage.items.map((agent) => agent.id).join(",");
+  const [previewTick, setPreviewTick] = useState(0);
+  const [policyPreview, setPolicyPreview] = useState(() => beginPolicyPreview(""));
+  useEffect(() => {
+    const identity = previewIdentity;
+    const items = agentsPage.items;
+    let active = true;
+    if (items.length === 0) {
+      setPolicyPreview(settlePolicyPreview(beginPolicyPreview(identity), { active: true, identity, pages: new Map() }));
+      return undefined;
+    }
+    setPolicyPreview(beginPolicyPreview(identity));
+    Promise.all(items.map(async (agent) => {
       const page = await api.listPolicies(agent.id, { limit: 3 });
       requireArray(page.items, "policies", ["id", "name", "effect"]);
       return [agent.id, page];
-    }));
-    return new Map(pairs);
-  }, agentsPage.items.map((agent) => agent.id).join(","));
+    })).then(
+      (pairs) => {
+        if (!active) return;
+        setPolicyPreview((current) => settlePolicyPreview(current, { active: true, identity, pages: new Map(pairs) }));
+      },
+      (requestError) => {
+        if (!active) return;
+        setPolicyPreview((current) => settlePolicyPreview(current, { active: true, identity, error: requestError }));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [previewIdentity, previewTick]);
   const activity = useRemoteData(async () => validateDashboard(await api.dashboard()).recent_activity, String(revision));
 
   const lastActivity = useMemo(() => {
@@ -553,7 +617,7 @@ export function AgentsPage({ onAddAgent, onManageAgent, onOpenPolicies, onOpenSd
 
   const heading = (
     <PageHeading
-      description={`${Number.isFinite(agentsPage.page?.total) ? agentsPage.page.total : "—"} agents connected. You decide what each one can do.`}
+      description={`${agentCountLabel(agentsPage.page?.total)}. You decide what each one can do.`}
       title="Agents"
     />
   );
@@ -566,9 +630,8 @@ export function AgentsPage({ onAddAgent, onManageAgent, onOpenPolicies, onOpenSd
           agentsPage.items.length ? (
             <div className="agents-grid">
               {agentsPage.items.map((agent) => {
-                const preview = policyPreview.data?.get(agent.id);
-                const policies = preview?.items || [];
-                const policyTotal = preview?.page?.total;
+                const preview = presentPolicyPreview(policyPreview, agent.id, previewIdentity);
+                const policies = preview.status === "ready" ? preview.items : [];
                 return (
                   <article className="agent-card" key={agent.id}>
                     <button
@@ -580,23 +643,11 @@ export function AgentsPage({ onAddAgent, onManageAgent, onOpenPolicies, onOpenSd
                       <span className="agent-icon"><Icon name={agentIcon(policies)} size={18} /></span>
                       <span className="agent-title-copy">
                         <strong>{agent.name}</strong>
-                        <small>{agent.description || `${policies.length} ${policies.length === 1 ? "rule" : "rules"} configured`}</small>
+                        <small>{agentRuleSummary(agent.description, preview)}</small>
                       </span>
                       <Icon className="agent-chevron" name="chevronRight" size={17} />
                     </button>
-                    {policies.length ? (
-                      <div className="agent-permissions">
-                        {policies.slice(0, 3).map((policy) => (
-                          <div className="agent-permission-row" key={policy.id}>
-                            <span>{humanize(policy.action || policy.tool || policy.name)}</span>
-                            <StatusPill value={effectLabel(policy.effect)} />
-                          </div>
-                        ))}
-                        {Number.isFinite(policyTotal) && policyTotal > policies.length && <div className="agent-more-rules">+{policyTotal - policies.length} more rules</div>}
-                      </div>
-                    ) : (
-                      <div className="agent-no-rules">No rules configured. Unmatched requests are blocked.</div>
-                    )}
+                    <AgentPolicyPreview onRetry={() => setPreviewTick((value) => value + 1)} preview={preview} />
                     <div className="agent-card-footer">
                       <span>{agent.status === "active" ? "Last active " : "Agent inactive · last active "}
                         {relativeTime(lastActivity.get(agent.id))}

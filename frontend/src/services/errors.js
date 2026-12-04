@@ -8,8 +8,6 @@ const STATUS_MESSAGES = {
   415: "This request format is not supported.",
   422: "Some fields need to be corrected.",
   429: "Too many requests. Try again later.",
-  502: "The service may be waking up. The outcome is uncertain.",
-  503: "The service may be waking up. The outcome is uncertain.",
 };
 
 const UNCERTAIN_STATUSES = new Set([502, 503]);
@@ -18,8 +16,37 @@ export function isUncertainStatus(status) {
   return UNCERTAIN_STATUSES.has(status);
 }
 
-export function messageFromPayload(payload, status) {
-  const fallback = STATUS_MESSAGES[status] || `The API request failed with status ${status}.`;
+export function transportErrorFields(error, mutating) {
+  const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
+  if (mutating) {
+    return {
+      message: timedOut
+        ? "The service did not respond in time. The outcome is uncertain."
+        : "The service could not be reached. The outcome is uncertain.",
+      uncertain: true,
+      waking: false,
+    };
+  }
+  return {
+    message: timedOut
+      ? "The request timed out. Try again."
+      : "The service could not be reached. Try again.",
+    uncertain: false,
+    waking: false,
+  };
+}
+
+function statusFallback(status, mutating) {
+  if (status === 502 || status === 503) {
+    return mutating
+      ? "The service is unavailable. The outcome is uncertain."
+      : "The service is unavailable. Try again.";
+  }
+  return STATUS_MESSAGES[status] || `The API request failed with status ${status}.`;
+}
+
+export function messageFromPayload(payload, status, options = {}) {
+  const fallback = statusFallback(status, options.mutating === true);
   const detail = payload && typeof payload === "object" ? payload.detail : undefined;
   if (typeof detail === "string") return safeText(detail) || fallback;
   if (Array.isArray(detail)) {

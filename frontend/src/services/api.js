@@ -1,5 +1,5 @@
 import { BROWSER_TIMEOUT_MS } from "../../server/timeouts.mjs";
-import { isUncertainStatus, messageFromPayload } from "./errors.js";
+import { isUncertainStatus, messageFromPayload, transportErrorFields } from "./errors.js";
 
 const baseUrl = "/api";
 let csrfTokenInMemory = "";
@@ -70,16 +70,8 @@ export async function sendRequest(path, options = {}, dependencies = {}) {
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch (error) {
-    const timedOut = error?.name === "TimeoutError" || error?.name === "AbortError";
-    throw new ApiError(
-      mutating
-        ? timedOut
-          ? "The service did not respond in time. The outcome is uncertain."
-          : "The service could not be reached. The outcome is uncertain."
-        : "The service may be waking up. Wait a moment and try again.",
-      0,
-      { uncertain: mutating, waking: !mutating },
-    );
+    const failure = transportErrorFields(error, mutating);
+    throw new ApiError(failure.message, 0, { uncertain: failure.uncertain, waking: failure.waking });
   }
   if (response.status === 204) return null;
   if (response.status >= 300 && response.status < 400) {
@@ -97,10 +89,10 @@ export async function sendRequest(path, options = {}, dependencies = {}) {
     }
   }
   if (!response.ok) {
-    throw new ApiError(messageFromPayload(payload, response.status), response.status, {
+    throw new ApiError(messageFromPayload(payload, response.status, { mutating }), response.status, {
       retryAfter: response.headers.get("Retry-After"),
       uncertain: mutating && isUncertainStatus(response.status),
-      waking: !mutating && (response.status === 502 || response.status === 503),
+      waking: false,
     });
   }
   if (dependencies.capturePage) {

@@ -119,6 +119,71 @@ test("a timed-out read does not become a submitted mutation", async () => {
   assert.equal(calls, 1);
 });
 
+test("a failed read is not described as a cold start and is not retried", async () => {
+  let calls = 0;
+  await assert.rejects(
+    () => sendRequest("/agents", {}, {
+      timeoutMs: 20,
+      fetchImpl: (_url, init) => {
+        calls += 1;
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => reject(init.signal.reason));
+        });
+      },
+    }),
+    (error) => error instanceof ApiError && error.status === 0 && error.waking === false && error.uncertain === false && /timed out/i.test(error.message) && !/waking/i.test(error.message),
+  );
+  assert.equal(calls, 1);
+
+  await assert.rejects(
+    () => sendRequest("/audit", {}, {
+      fetchImpl: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    }),
+    (error) => error.waking === false && error.uncertain === false && /could not be reached/i.test(error.message) && !/waking/i.test(error.message),
+  );
+
+  await assert.rejects(
+    () => sendRequest("/audit", {}, {
+      fetchImpl: async () => new Response(null, { status: 401 }),
+    }),
+    (error) => error.status === 401 && error.waking === false && error.uncertain === false && /session has ended/i.test(error.message) && !/waking/i.test(error.message),
+  );
+
+  await assert.rejects(
+    () => sendRequest("/audit", {}, {
+      fetchImpl: async () => new Response(null, { status: 503 }),
+    }),
+    (error) => error.status === 503 && error.waking === false && error.uncertain === false && /unavailable/i.test(error.message) && !/waking/i.test(error.message),
+  );
+});
+
+test("a mutation that may have completed stays uncertain and is not retried", async () => {
+  let mutationCalls = 0;
+  await assert.rejects(
+    () => sendRequest("/approvals/1/decision", { method: "POST", body: { status: "approved" }, csrf: true }, {
+      csrfToken: "csrf-token",
+      fetchImpl: async (url) => {
+        if (String(url).endsWith("/health")) {
+          return new Response(JSON.stringify({ status: "ok" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        mutationCalls += 1;
+        return new Response(null, { status: 503 });
+      },
+    }),
+    (error) => error.uncertain === true && error.waking === false && error.status === 503 && /uncertain/i.test(error.message) && !/succeeded/i.test(error.message),
+  );
+  assert.equal(mutationCalls, 1);
+
+  const specific = messageFromPayload({ detail: "The database could not complete the request." }, 503, { mutating: true });
+  assert.match(specific, /database could not complete/);
+  assert.equal(/waking/i.test(messageFromPayload(null, 503)), false);
+});
+
 test("csrf is kept in memory or the readable cookie, not local storage", () => {
   clearCsrf();
   assert.equal(readCsrfCookie("agentshield_csrf=from-cookie; other=1"), "from-cookie");

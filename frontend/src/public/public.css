@@ -547,8 +547,6 @@ body[data-surface="public"][data-theme="light"] { background: #f7fbff; color: #0
 }
 .auth-frame { position: relative; z-index: 1; width: min(400px, 100%); padding: 0; border: 0; border-radius: 0; background: transparent; }
 .auth-frame h2,
-.auth-providers,
-.auth-or,
 .auth-stack,
 .auth-switch { width: 100%; }
 .auth-submit { width: 100%; border-radius: 12px; }
@@ -556,9 +554,6 @@ body[data-surface="public"][data-theme="light"] { background: #f7fbff; color: #0
 .auth-logo { flex-direction: column; min-height: 0; }
 .auth-logo .brand-logo-name { font-family: "Onest", system-ui, sans-serif; font-size: 15px; }
 .auth-frame h2 { margin: 0 0 22px; font-size: 28px; font-weight: 500; letter-spacing: -0.03em; }
-.auth-providers { display: grid; gap: 12px; }
-.auth-or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; margin: 18px 0; color: var(--as-faint); font-size: 12px; letter-spacing: 0.16em; }
-.auth-or::before, .auth-or::after { content: ""; height: 1px; background: var(--as-line); }
 .auth-stack { display: grid; gap: 12px; }
 .auth-stack input { width: 100%; }
 .auth-password { position: relative; display: block; }
@@ -569,20 +564,6 @@ body[data-surface="public"][data-theme="light"] { background: #f7fbff; color: #0
 .auth-split { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: 0; border: 0; background: transparent; }
 .auth-fields { display: grid; gap: 14px; align-content: start; }
 .auth-side { display: grid; align-content: end; gap: 12px; padding-bottom: 4px; }
-.auth-provider {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--as-line);
-  border-radius: 12px;
-  background: transparent;
-  color: var(--as-text);
-}
-.auth-provider span { display: grid; width: 22px; place-items: center; font-weight: 600; }
 .auth-forgot { margin: 22px 0 0; color: var(--as-secondary); text-align: center; font-size: 14px; }
 .auth-brand-panel { position: relative; min-height: 100vh; overflow: hidden; }
 .auth-brand-copy { position: relative; z-index: 1; display: grid; align-content: end; gap: 18px; min-height: 100vh; padding: 28px; }

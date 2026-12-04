@@ -60,10 +60,7 @@ export default function Layout({
             <button
               aria-current={selectedPage === item.id ? "page" : undefined}
               className={`nav-item ${selectedPage === item.id ? "nav-item-active" : ""}`}
-              onClick={() => {
-                onNavigate(item.id);
-                if (mobileMenuOpen) onToggleMenu();
-              }}
+              onClick={() => onNavigate(item.id)}
               type="button"
             >
               <Icon name={item.icon} size={17} />
@@ -77,10 +74,7 @@ export default function Layout({
           <button
             aria-current={selectedPage === settingsItem.id ? "page" : undefined}
             className={`nav-item ${selectedPage === settingsItem.id ? "nav-item-active" : ""}`}
-            onClick={() => {
-              onNavigate(settingsItem.id);
-              if (mobileMenuOpen) onToggleMenu();
-            }}
+            onClick={() => onNavigate(settingsItem.id)}
             type="button"
           >
             <Icon name={settingsItem.icon} size={17} />
@@ -89,9 +83,6 @@ export default function Layout({
           <SidebarAccount
             onLogout={onLogout}
             onOpenSettings={onOpenSettings}
-            onNavigate={() => {
-              if (mobileMenuOpen) onToggleMenu();
-            }}
           />
         </div>
       </aside>
@@ -126,7 +117,7 @@ export default function Layout({
   );
 }
 
-function SidebarAccount({ onLogout, onOpenSettings, onNavigate }) {
+function SidebarAccount({ onLogout, onOpenSettings }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -175,7 +166,6 @@ function SidebarAccount({ onLogout, onOpenSettings, onNavigate }) {
 
   function openSection(section) {
     setOpen(false);
-    onNavigate();
     onOpenSettings(section);
   }
 

@@ -86,3 +86,15 @@ export function navPage(page) {
   if (page === "action-detail") return "actions";
   return page;
 }
+
+export function otherAuthPage(page) {
+  return page === "register" ? "login" : "register";
+}
+
+export function mobileMenuOpenAfterNavigation() {
+  return false;
+}
+
+export function mobileMenuOpenAfterToggle(open) {
+  return !open;
+}

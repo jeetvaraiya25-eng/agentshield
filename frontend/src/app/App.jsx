@@ -4,7 +4,7 @@ import { Button, Icon } from "../components/Ui.jsx";
 import AuthScreen, { ConnectionScreen } from "../public/AuthScreen.jsx";
 import LandingPage from "../public/LandingPage.jsx";
 import { ApiError, api } from "../services/api.js";
-import { formatAppHash, parseAppHash, publicRouteSkipsSession } from "../services/navigation.js";
+import { formatAppHash, mobileMenuOpenAfterNavigation, parseAppHash, publicRouteSkipsSession } from "../services/navigation.js";
 import { ActionDetailPage, ActionsPage } from "./actions.jsx";
 import { ApprovalsPage } from "./approvals.jsx";
 import { AuditPage } from "./audit.jsx";
@@ -108,7 +108,7 @@ export default function App() {
     setSelectedAgentId(next.agentId);
     setSelectedActionId(next.actionId);
     setSection(next.section);
-    setMobileMenuOpen(false);
+    setMobileMenuOpen(mobileMenuOpenAfterNavigation());
     const hash = formatAppHash(next);
     if (window.location.hash !== hash) {
       if (replace) window.history.replaceState(null, "", hash);
@@ -190,7 +190,6 @@ export default function App() {
     return (
       <AuthScreen
         initialMode="login"
-        lockMode
         onAuthenticated={handleAuthenticated}
         onNavigate={openRoute}
         onToggleTheme={toggleTheme}
