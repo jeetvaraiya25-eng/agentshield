@@ -37,3 +37,13 @@ test("policy checkbox and effect menu use the shared field metrics", () => {
   assert.match(policies, /type="checkbox"/);
   assert.match(policies, /<select/);
 });
+
+test("a Block rule on an agent card uses the danger tone, not the success tone", () => {
+  const start = ui.indexOf("{\n", ui.indexOf("export function StatusPill")) + 1;
+  const end = ui.indexOf("return <span className={`status-pill");
+  const toneOf = new Function("value", `${ui.slice(start, end)} return tone;`);
+  assert.equal(toneOf("not allowed"), "danger");
+  assert.equal(toneOf("allowed"), "success");
+  assert.equal(toneOf("needs permission"), "warning");
+  assert.match(styles, /\.status-danger \{ background: var\(--red-soft\); color: var\(--red\); \}/);
+});

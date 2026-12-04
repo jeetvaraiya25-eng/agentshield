@@ -348,7 +348,7 @@ export function Panel({ title, description, actions, children, className = "", h
 export function StatusPill({ value }) {
   const normalized = String(value || "unknown").toLowerCase().replaceAll("_", " ");
   const tone =
-    normalized.includes("allow") ||
+    (normalized.includes("allow") && normalized !== "not allowed") ||
     normalized.includes("succeed") ||
     normalized === "active" ||
     normalized === "approved"
