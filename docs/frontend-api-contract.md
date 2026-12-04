@@ -31,7 +31,7 @@ If the browser sends an `Origin` header on registration or login, it must match 
 
 Local development uses `SameSite=lax` and does not set the `Secure` flag. `SameSite=none` is accepted only when `ENVIRONMENT` is `production`, which also sets `Secure`. CORS is not the CSRF defense. The session cookie stays HttpOnly. Do not copy it into `localStorage`.
 
-The recommended production layout is a same-origin Next.js proxy: the browser talks only to the Vercel origin, and the Next.js server calls Render. Use `COOKIE_SAMESITE=lax`, `Secure` cookies, and an empty CORS list because the browser never calls Render directly. This layout is specified here and has not been exercised in a browser.
+The deployed production layout is a same-origin Vite proxy: the browser talks only to the Vercel origin, and `frontend/api/index.js` calls Render. Use `COOKIE_SAMESITE=lax`, `Secure` cookies, and an empty CORS list because the browser never calls Render directly. Production acceptance exercised this layout in a browser.
 
 The proxy forwards the browser `Cookie` header to Render and forwards `Authorization`, `Content-Type`, and `X-CSRF-Token`. Register and login return two `Set-Cookie` headers, one for `agentshield_session` and one for `agentshield_csrf`. The proxy must forward each `Set-Cookie` separately. Joining them into one header drops or corrupts a cookie. It also forwards later `Set-Cookie` headers from logout.
 

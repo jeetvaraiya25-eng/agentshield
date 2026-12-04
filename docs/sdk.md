@@ -60,6 +60,7 @@ Messages are fixed. They do not include response bodies, request payloads, or th
 - `ConfigurationError` is raised before a request.
 - `InvalidCredentials`, `InactiveAgent`, `AgentMismatch`, and `ActionNotFound` come from authentication and ownership.
 - `PolicyDenied` means the action is blocked.
+- `RequestRejected` means the request was rejected as invalid or too large, or execute returned the exact invalid-argument detail below. The SDK does not retry that POST.
 - `ApprovalUnavailable` means execute reported that no usable approval exists. A status read uses the more specific classes below.
 - `ApprovalRejected`, `ApprovalExpired`, and `ApprovalTimeout` come from polling. A timeout leaves the backend approval unchanged.
 - `InconsistentState` means the stored fields do not form a state the SDK will execute.
@@ -85,6 +86,8 @@ The polling deadline uses a monotonic clock. Status-read timeouts are capped by 
 - `database` / `read`: `table` of `customers` or `orders`, and `limit` from 1 to 5
 
 These calls are simulated. They do not send mail, delete files, move money, or query a customer database.
+
+Unknown or missing fields do not reach the simulator. The backend stores execution `prevented` with reason `invalid_arguments` and returns HTTP 403, detail `The stored arguments are not valid for this tool.` The repository SDK recognizes that exact detail and raises `RequestRejected`. It does not send the POST again. A different HTTP 403, including a longer or shorter sentence, stays `UncertainExecution`. The published package version remains `0.1.0`. A copy installed before this correction still raises `UncertainExecution` for the exact detail. Reinstall from this repository. Call `status()` before deciding whether a new action is appropriate. The prevented action is not executed again by the SDK.
 
 ## Demonstration setup
 

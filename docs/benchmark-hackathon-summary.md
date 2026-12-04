@@ -1,5 +1,7 @@
 # AgentShield benchmark summary
 
+This file is the historical 44-scenario summary. The later 100-scenario evaluation is recorded in [security-evidence.md](security-evidence.md). Do not add the two reports together.
+
 This is a static summary. It is not live monitoring, and it is not a claim that every possible attack is prevented.
 Official performance measurements and the later ordinary ALLOW payment measurements come from different runs.
 Three earlier PostgreSQL approved-payment attempts failed. Those failures remain part of the record.

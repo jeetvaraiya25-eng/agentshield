@@ -4,9 +4,9 @@ The AgentShield SDK is a synchronous Python client for the AgentShield HTTP API.
 
 The backend is the security authority. The SDK does not decide policy, approve actions, or call a tool itself. Every current AgentShield tool is simulated: email is not sent, files are not deleted, payments are not charged, and no customer database is queried.
 
-HTTP 429 on `submit` or `execute` is `UncertainSubmission` or `UncertainExecution`, including when the body repeats this API's admission sentence. That sentence is what the application returns before it changes an action, but the SDK cannot prove the response came from the application, so it does not prove the action was left unchanged. Those POST calls are not retried. A status read that receives the same sentence raises `RateLimited` and reports HTTP 429 without claiming anything about execution. Any other status 429 is `UnexpectedResponse`. HTTP 413 raises `RequestRejected`. A status read retries only a connection failure or a backend-unavailable response, at most twice, and it does not sleep according to `Retry-After`.
+HTTP 429 on `submit` or `execute` is `UncertainSubmission` or `UncertainExecution`, including when the body repeats this API's admission sentence. That sentence is what the application returns before it changes an action, but the SDK cannot prove the response came from the application, so it does not prove the action was left unchanged. Those POST calls are not retried. A status read that receives the same sentence raises `RateLimited` and reports HTTP 429 without claiming anything about execution. Any other status 429 is `UnexpectedResponse`. HTTP 413 raises `RequestRejected`. The exact execute detail `The stored arguments are not valid for this tool.` also raises `RequestRejected` and is not retried. Any other HTTP 403 on execute stays `UncertainExecution`. A status read retries only a connection failure or a backend-unavailable response, at most twice, and it does not sleep according to `Retry-After`.
 
-`run()`, `resume()`, automatic approval polling, and automatic status retries are not part of this version.
+`run()` submits once and executes only when the stored state is already consistent. `resume()` reads an existing action and does not execute it. `status()` may retry a connection failure, a timeout, or HTTP 503, at most twice. `submit()` and `execute()` are not retried.
 
 ## Requirements
 
@@ -114,6 +114,8 @@ These are the argument objects the backend simulators validate at execution time
 - `payments` / `charge`: `amount` as a positive integer, and `currency` as three uppercase letters
 - `database` / `read`: `table` of `customers` or `orders`, and `limit` from 1 to 5
 
+Unknown or missing fields are rejected at execution. The backend stores `prevented` with reason `invalid_arguments` and does not call the simulator. That response is HTTP 403 with the detail `The stored arguments are not valid for this tool.` This repository's SDK treats that exact detail as `RequestRejected` and does not retry. A previously installed copy of version `0.1.0` does not. The version number is unchanged, so reinstall from this repository to replace that older behavior. Read `status()` before deciding whether another execute call is appropriate.
+
 ```python
 client.submit("payments", "charge", {"amount": 20, "currency": "USD"})
 client.submit("files", "delete", {"path": "notes.txt"})
@@ -130,6 +132,7 @@ Import the exception you need from `agentshield`. Messages do not include the AP
 - `AgentMismatch` means the key belongs to another agent.
 - `ActionNotFound` means the action is missing for this agent.
 - `PolicyDenied` means the backend refused the action because of policy.
+- `RequestRejected` means the request was invalid or too large, including the exact invalid-argument execute detail above. The SDK does not retry the POST.
 - `ApprovalUnavailable` means there is no usable approval.
 - `ApprovalRejected` means the human rejected the action.
 - `ApprovalExpired` means the backend reports that the approval window is closed.
