@@ -31,8 +31,9 @@ def production_budgets() -> Iterator[None]:
 
 def _clear_gate() -> None:
     try:
-        from app.security.request_limits import gate
+        from app.security.request_limits import gate, verifications
     except Exception:
         return
     with gate._lock:
         gate._keys.clear()
+    verifications.reset()

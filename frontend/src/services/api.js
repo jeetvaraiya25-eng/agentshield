@@ -197,6 +197,7 @@ export const api = {
     return baseUrl;
   },
   dashboard: () => request("/dashboard"),
+  ensureClient: () => request("/auth/client", { method: "POST" }),
   login: async (credentials) => {
     clearSessionReads();
     const session = await request("/auth/login", { method: "POST", body: credentials });

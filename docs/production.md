@@ -13,7 +13,7 @@ The notes below include the original pre-deployment checklist and the historical
 - The runtime role is `LOGIN`, `NOINHERIT`, `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEDB`, `NOCREATEROLE`, and `NOREPLICATION`. `docs/supabase-runtime-role.sql` remains a template and is not itself evidence that it was executed. The live role was verified separately.
 - Ownership checks are in the API. The runtime policies allow that role's statements.
 - `GEMINI_ENABLED` is false unless an operator sets it to a true value. Explanations then use `deterministic_fallback`. Gemini does not make policy decisions.
-- Render auto-deploy is disabled. Rate limits are process-local and reset when the worker restarts.
+- Render auto-deploy is disabled. Rate limits are process-local and reset when the worker restarts. Login admission is described in [production-hardening.md](production-hardening.md). It does not use `X-Forwarded-For` or `X-Real-IP`.
 - A public `/api/...` request keeps its endpoint. Vercel may normalize a conflicting `__agentshield_route` query so the original endpoint's normal response is returned. That behavior was observed. It is not a guarantee. Two different reserved values on `/api/index` return HTTP 400.
 - Free-tier cold starts remain. Health is liveness only.
 
@@ -23,7 +23,7 @@ This is the checklist written before the deployment above. Keep it as the record
 
 ## Layout
 
-Use one Render web service with one worker. The rate limiter and the Gemini limiter live in that process. They reset on restart and are not shared with another instance.
+Use one Render web service with one worker. The rate limiter, the login client counters, the Argon2id concurrency cap, and the Gemini limiter live in that process. They reset on restart and are not shared with another instance. A second worker would enforce its own copy.
 
 Deployed frontend path: the Vite app on Vercel proxies API calls to Render on the same browser origin. Cookies are `Secure` and `SameSite=lax`. The browser does not call Render directly, so CORS can stay empty. Registration and login return `csrf_token` in JSON and two `Set-Cookie` headers. After a refresh, page JavaScript reads the non-HttpOnly `agentshield_csrf` cookie and sends it as `X-CSRF-Token`. The session cookie stays HttpOnly. The proxy forwards each `Set-Cookie` separately, and forwards `Cookie` and `X-CSRF-Token`. This path was tested in a browser during production acceptance. The request and response details are in `docs/frontend-api-contract.md`.
 

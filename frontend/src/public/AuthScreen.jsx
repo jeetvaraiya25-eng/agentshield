@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../services/api.js";
 import { otherAuthPage } from "../services/navigation.js";
 import BrandLogo from "../components/BrandLogo.jsx";
@@ -12,13 +12,20 @@ export default function AuthScreen({ initialMode = "login", onAuthenticated, onN
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const submitLock = useRef(false);
 
   useLayoutEffect(() => {
     setMode(initialMode === "register" ? "register" : "login");
   }, [initialMode]);
 
+  useEffect(() => {
+    api.ensureClient().catch(() => {});
+  }, []);
+
   async function submit(event) {
     event.preventDefault();
+    if (submitLock.current) return;
+    submitLock.current = true;
     const form = new FormData(event.currentTarget);
     const submittedName = String(form.get("name") || name).trim();
     const submittedEmail = String(form.get("email") || email).trim();
@@ -42,12 +49,19 @@ export default function AuthScreen({ initialMode = "login", onAuthenticated, onN
         setError("The service may be waking up. Nothing was submitted. Wait a moment and try again.");
       } else if (requestError?.status === 401) {
         setError("Those sign-in details were not accepted. Check the email and password, or create an account.");
+      } else if (requestError?.status === 429) {
+        const seconds = Number.parseInt(String(requestError.retryAfter || ""), 10);
+        const wait = Number.isFinite(seconds) && seconds > 0 && seconds <= 3600
+          ? ` Try again in ${seconds} seconds.`
+          : " Try again later.";
+        setError(`Too many attempts.${wait}`);
       } else if (requestError?.uncertain) {
         setError("The service did not confirm the result. Check the current record before deciding again. Nothing has been marked successful or failed.");
       } else {
         setError(requestError.message || "Sign in failed.");
       }
     } finally {
+      submitLock.current = false;
       setBusy(false);
     }
   }

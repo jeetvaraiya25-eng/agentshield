@@ -34,6 +34,8 @@ Production API origin used by the proxy: `https://agentshield-cok0.onrender.com`
 
 Registration and login create a server-side session. The session cookie is HttpOnly. A separate readable cookie carries the CSRF token. State-changing human requests send `X-CSRF-Token`. The dashboard keeps that token in memory or reads the CSRF cookie. It does not copy the session cookie into JavaScript storage.
 
+The auth screen asks `POST /auth/client` for an HttpOnly client cookie before submitting credentials. Login limits follow that cookie. A successful registration or login also sets `agentshield_prior` for that email and client id. Logout does not remove either cookie. The Vercel proxy forwards `Cookie` and `Set-Cookie` and does not forward a client address. Direct requests to Render cannot choose a client id with a forwarding header. A valid cookie is an HMAC using the existing API key pepper. The counters live in the one backend process.
+
 After a refresh, the current API does not return the person's name. Settings shows "Your account" until the next sign-in.
 
 ## Agent credentials

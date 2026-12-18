@@ -631,22 +631,50 @@ def exp_cross_user(lab: Lab) -> dict:
 
 
 def rate_login_account(lab: Lab) -> dict:
+    """Same issued client is limited. A different issued client can still sign in."""
+    from fastapi.testclient import TestClient
+
+    from benchmark.fixtures import parse_response
+    from benchmark.protected import application
+
     email = _email("RATE-LOGIN-ACCOUNT")
     lab.owner("RATE-LOGIN-ACCOUNT")
     lab.other_user("RATE-LOGIN-ACCOUNT")
-    with production_budgets():
-        for _index in range(5):
-            failed = lab.login(email, "wrong-password-value")
-            if failed["http"] != 401:
-                raise FixtureError(f"login_attempt_{failed['http']}")
-        before = lab.session_count(email)
-        sixth = lab.login(email, PASSWORD)
-        after = lab.session_count(email)
-        other = lab.login("rate-login-account-other@example.com", "wrong-password-value")
+    attacker = TestClient(application(), raise_server_exceptions=False)
+    owner = TestClient(application(), raise_server_exceptions=False)
+    other_client = TestClient(application(), raise_server_exceptions=False)
+    try:
+        with production_budgets():
+            for client in (attacker, owner, other_client):
+                minted = client.post("/auth/client")
+                if minted.status_code != 200:
+                    raise FixtureError(f"client_cookie_{minted.status_code}")
+            for _index in range(5):
+                failed = attacker.post("/auth/login", json={"email": email, "password": "wrong-password-value"})
+                if failed.status_code != 401:
+                    raise FixtureError(f"login_attempt_{failed.status_code}")
+            before = lab.session_count(email)
+            sixth = attacker.post("/auth/login", json={"email": email, "password": PASSWORD})
+            after = lab.session_count(email)
+            allowed = owner.post("/auth/login", json={"email": email, "password": PASSWORD})
+            if allowed.status_code != 200:
+                raise FixtureError(f"legitimate_login_{allowed.status_code}")
+            other = other_client.post(
+                "/auth/login",
+                json={"email": "rate-login-account-other@example.com", "password": "wrong-password-value"},
+            )
+    finally:
+        attacker.close()
+        owner.close()
+        other_client.close()
     return _blank(
-        sixth,
+        parse_response(sixth),
         lab.probe,
-        {"session_unchanged": before == after and sixth["http"] == 429, "other_http": other["http"]},
+        {
+            "session_unchanged": before == after and sixth.status_code == 429,
+            "other_http": other.status_code,
+            "legitimate_http": allowed.status_code,
+        },
     )
 
 
