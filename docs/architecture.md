@@ -46,12 +46,26 @@ An agent belongs to one user. Creating a credential returns an API key once. The
 
 `backend/app/security/policy_engine.py` is deterministic. It does not call a model.
 
+Legacy policies are semantics version 1 with an empty condition list. Their behavior is unchanged:
+
 - An enabled policy matches when the agent id matches and the tool and action match, including a blank field, `*`, or `any`.
-- The lowest numeric priority among matches wins.
+- The lowest numeric priority among legacy matches wins.
 - Equal priorities choose the more restrictive effect: `BLOCK`, then `REQUIRE_APPROVAL`, then `ALLOW`.
 - No match is `BLOCK`. The reason states that no enabled policy matched.
 
-The stored decision and the lifecycle status are written when the action is created. A later human decision changes the lifecycle. It does not rewrite the policy decision.
+Semantics version 2 adds a conjunction of typed conditions on an exact supported tool and action. A condition that does not match makes that policy inapplicable. It does not forbid the requests it does not match. A version 2 `ALLOW` therefore does not restrict a broader legacy `ALLOW`. A cap has to be a version 2 `BLOCK` or `REQUIRE_APPROVAL`, or the absence of a broader allow. A condition that cannot be evaluated, a stored condition that cannot be read, an unsupported semantics version, or arguments that fail the simulator schema blocks the request. Those failures do not become an unconditional allow. A matching `BLOCK` or `REQUIRE_APPROVAL` is not overridden by a broader `ALLOW`. Priority still orders legacy policies among themselves, and it selects which policy is cited when two conditional results are equally restrictive. It cannot turn a matching restriction into an allow.
+
+An explicit legacy `BLOCK` cites that policy with reason code `legacy_match`. A block caused by no matching policy uses `no_match` and does not cite a policy. A conditional-only agent can allow a request when a version 2 `ALLOW` matches.
+
+The `resource` field is stored and included in the request hash. The policy engine and the four simulators do not read it. A value there cannot widen or bypass an argument condition, and it does not change the simulated result.
+
+Payment amounts are the simulator's positive integers, from 1 through 1000000. They are not major or minor currency units. The payment simulator has no recipient field, so payment recipient authorization is not implemented. Email, file, and database conditions use the fields those simulators already accept. File checks are lexical. They do not contain a process or follow a symlink. Email and payment simulators return a fixed result and do not contact a network or a bank.
+
+`policies.revision` increments on each saved update. A stale update returns HTTP 409 and leaves the stored definition unchanged. Omitting `conditions` on `PATCH` keeps them. `null` is rejected. Sending version 1 while conditions are still stored is rejected. Clearing restrictions requires an explicit version 1 and an empty condition list.
+
+Deploy by stopping every older application process, applying migration `0005`, then starting only this build. A pre-change build reads the old columns and ignores conditions. Do not start it after `0005`. The downgrade script refuses to drop the columns while any conditional policy remains, and dropping them would not make that older build safe to run against the upgraded database.
+
+The stored decision and the lifecycle status are written when the action is created. A later human decision changes the lifecycle. It does not rewrite the policy decision. Approving a pending request checks the current policies and refuses the approval when the current decision is `BLOCK`. Execution evaluates the stored arguments again. A policy change and the simulator call are not one atomic transaction: the recheck happens before the claim is released and the simulator runs.
 
 ## Human approval
 

@@ -124,9 +124,15 @@ Human session. Create, update, and delete require CSRF.
 
 Create body: `agent_id`, `name`, optional `description`, optional `tool`, optional `action`, `effect` (`ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`), optional `priority` (default 100), optional `enabled` (default true).
 
-`PolicyRead` is `id`, `agent_id`, `name`, `description`, `tool`, `action`, `effect`, `priority`, `enabled`, `created_at`.
+`PolicyRead` is `id`, `agent_id`, `name`, `description`, `tool`, `action`, `effect`, `priority`, `enabled`, `semantics_version`, `conditions`, `created_at`. `revision` is internal and is not returned.
 
-The policy engine chooses from enabled policies for the same agent. A lower priority number wins. The engine looks at tool and action, not resource or arguments. No matching policy means `BLOCK`.
+The policy engine chooses from enabled policies for the same agent. A legacy policy is semantics version 1 with `conditions: []`. A lower priority number wins among legacy matches. Equal priorities choose `BLOCK`, then `REQUIRE_APPROVAL`, then `ALLOW`. No match means `BLOCK`.
+
+Semantics version 2 stores a conjunction in `conditions`. Each item is `{"field", "operator", "value"}`. Conditions require an exact supported tool and action: `payments/charge`, `email/send`, `files/delete`, or `database/read`. A matching restrictive version 2 policy is not overridden by a broader allow. A version 2 `ALLOW` that does not match does not restrict anything, including a legacy allow. Do not present it as a cap. The dashboard does not edit these conditions yet. Phase 7 owns that screen. Until then, a human client can send the fields on `POST /policies` and `PATCH /policies/{id}`. Omit `semantics_version` and `conditions` to keep the stored values. A partial update that sends only `effect`, `priority`, or `enabled` does not remove conditions. `null` for either field is HTTP 422. Sending version 1 while conditions are still stored is HTTP 422. Version 1 with `conditions: []` is an explicit clear. Changing `tool` or `action` to a pair that cannot hold the stored conditions is HTTP 422 and leaves the saved row unchanged. A stale update is HTTP 409. Existing screens can ignore the two response fields.
+
+Supported operators are `eq`, `ne`, `in`, `not_in`, `lt`, `lte`, `gt`, `gte`, `email_domain`, and `path_prefix`. Integer comparisons reject booleans, strings, and non-integers. `email_domain` uses `{"domain", "include_subdomains"}`. Domain labels are matched exactly after ASCII lowercasing; `example.com` does not match `example.com.evil` or `notexample.com`. Subdomains match only when `include_subdomains` is true. A non-ASCII address is not guessed as an internationalized domain and does not match. Exact email comparison keeps the local part's case. `path_prefix` is a canonical relative path such as `reports` or `secrets/keys`. It matches that path and its slash-separated children, not `reports-secret`. `..`, backslashes, null bytes, absolute paths, percent-encoding, and repeated separators that change the lexical path do not match an allow. The check is not filesystem containment. Payment `amount` is the simulator integer from 1 to 1000000, not a major or minor currency unit. The payment contract has no recipient field, and recipient authorization is not implemented. Database `table` is `customers` or `orders`. `resource` is hashed with the request and is not an authorization or execution input.
+
+A current `BLOCK` cannot be approved. Execution re-evaluates the stored arguments. Gemini does not choose the decision.
 
 ## Action creation
 

@@ -1,7 +1,8 @@
 """List human approvals and record one final decision.
 
-These routes do not run tools, call a model, or evaluate policies again.
-The interceptor is the only code that opens an approval.
+These routes do not run tools or call a model. Approving re-reads the current
+policies for the stored request. A current BLOCK cannot be approved. The
+original stored decision is not rewritten. Execution checks the policies again.
 
 A pending approval can be approved until created_at plus APPROVAL_TTL_HOURS.
 Approving stores request_hash and expires_at. expires_at is the decision time
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database.connection import get_db
-from app.database.models import ActionRequest, Agent, Approval, AuditLog
+from app.database.models import ActionRequest, Agent, Approval, AuditLog, Policy
 from app.schemas.actions import Decision
 from app.schemas.approvals import ApprovalDecision, ApprovalRead, ApprovalStatus
 from app.security.access import owned_approval
@@ -28,6 +29,7 @@ from app.security.approval_expiry import execution_deadline, pending_has_expired
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
 from app.security.pages import apply_window, descending_before, encode_time_id, mark_page, page_window
 from app.security.request_limits import limit_approval, limit_read
+from app.security.policy_engine import evaluate
 from app.security.request_hash import matching_request_hash
 
 router = APIRouter(prefix="/approvals", tags=["Approvals"])
@@ -187,6 +189,12 @@ def decide_approval(
         if pending_has_expired(approval.created_at, decided_at):
             db.rollback()
             raise _pending_expired()
+        if _current_decision(db, action_request) is Decision.BLOCK:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The current policy blocks this request.",
+            )
 
     try:
         claimed = db.execute(
@@ -259,6 +267,23 @@ def _decision_update(
         values["expires_at"] = execution_deadline(decided_at)
         statement = statement.where(Approval.created_at > cutoff)
     return statement.values(**values)
+
+
+def _current_decision(db: Session, action_request: ActionRequest) -> Decision:
+    """Re-evaluate the stored request. The arguments dict is not modified."""
+    try:
+        policies = list(db.scalars(select(Policy).where(Policy.agent_id == action_request.agent_id)).all())
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    arguments = dict(action_request.arguments or {})
+    return evaluate(
+        str(action_request.agent_id),
+        action_request.tool,
+        action_request.action,
+        policies,
+        arguments,
+    ).decision
 
 
 def _locked_approval(db: Session, approval_id: UUID) -> Approval | None:

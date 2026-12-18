@@ -27,7 +27,7 @@ def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest
     """Evaluate one request and store the decision in a single transaction."""
     agent = _agent_for_decision(db, payload.agent_id)
     policies = _policies_for_agent(db, agent.id)
-    outcome = evaluate(str(agent.id), payload.tool, payload.action, policies)
+    outcome = evaluate(str(agent.id), payload.tool, payload.action, policies, payload.arguments)
 
     action_request = ActionRequest(
         agent_id=agent.id,
@@ -120,6 +120,7 @@ def _decided_log(agent_id, action_request: ActionRequest, outcome) -> AuditLog:
             "resource_present": action_request.resource is not None,
             "reason": outcome.reason,
             "matched_policy_id": outcome.matched_policy_id,
+            "policy_reason_code": outcome.reason_code,
         },
     )
 

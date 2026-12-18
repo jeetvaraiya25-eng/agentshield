@@ -253,7 +253,8 @@ def _current_decision(db: Session, action: ActionRequest) -> str:
     except SQLAlchemyError:
         db.rollback()
         raise _database_unavailable()
-    return evaluate(str(action.agent_id), action.tool, action.action, policies).decision.value
+    arguments = dict(action.arguments or {})
+    return evaluate(str(action.agent_id), action.tool, action.action, policies, arguments).decision.value
 
 
 def _hash_matches(action: ActionRequest) -> bool:

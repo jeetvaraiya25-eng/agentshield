@@ -3,9 +3,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.actions import Decision
+from app.security.policy_contract import PolicyDefinitionError, validated_definition
 
 
 class PolicyCreate(BaseModel):
@@ -19,6 +20,22 @@ class PolicyCreate(BaseModel):
     effect: Decision
     priority: int = Field(default=100, ge=0)
     enabled: bool = True
+    semantics_version: int = 1
+    conditions: list = Field(default_factory=list)
+
+    @field_validator("semantics_version", mode="before")
+    @classmethod
+    def version_is_an_integer(cls, value: object) -> object:
+        if type(value) is not int:
+            raise ValueError("The policy semantics version is not supported.")
+        return value
+
+    @field_validator("conditions")
+    @classmethod
+    def conditions_are_bounded(cls, value: list) -> list:
+        if len(value) > 8:
+            raise ValueError("A policy has too many conditions.")
+        return value
 
 
 class PolicyUpdate(BaseModel):
@@ -29,6 +46,15 @@ class PolicyUpdate(BaseModel):
     effect: Decision | None = None
     priority: int | None = Field(default=None, ge=0)
     enabled: bool | None = None
+    semantics_version: int | None = None
+    conditions: list | None = None
+
+    @field_validator("semantics_version", mode="before")
+    @classmethod
+    def version_is_an_integer(cls, value: object) -> object:
+        if value is None or type(value) is int:
+            return value
+        raise ValueError("The policy semantics version is not supported.")
 
 
 class PolicyRead(BaseModel):
@@ -45,4 +71,14 @@ class PolicyRead(BaseModel):
     effect: Decision
     priority: int
     enabled: bool
+    semantics_version: int = 1
+    conditions: list = Field(default_factory=list)
     created_at: datetime
+
+
+def normalize_policy_fields(tool, action, semantics_version: int, conditions: list) -> tuple[int, list]:
+    """Return stored semantics fields or raise ValueError with a fixed message."""
+    try:
+        return validated_definition(tool, action, semantics_version, conditions)
+    except PolicyDefinitionError as exc:
+        raise ValueError(str(exc)) from exc

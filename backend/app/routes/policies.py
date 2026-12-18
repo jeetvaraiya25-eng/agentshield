@@ -8,11 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.database.models import Policy
-from app.schemas.policies import PolicyCreate, PolicyRead, PolicyUpdate
+from app.schemas.policies import PolicyCreate, PolicyRead, PolicyUpdate, normalize_policy_fields
 from app.security.access import owned_agent, owned_policy
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
 from app.security.pages import apply_window, encode_policy, mark_page, page_window, policy_after
@@ -41,6 +42,12 @@ def create_policy(
     """Save a policy for an agent this user owns."""
     limit_mutation(auth.user.id)
     owned_agent(db, payload.agent_id, auth.user.id)
+    try:
+        version, conditions = normalize_policy_fields(
+            payload.tool, payload.action, payload.semantics_version, payload.conditions
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     policy = Policy(
         agent_id=payload.agent_id,
         name=payload.name,
@@ -50,6 +57,8 @@ def create_policy(
         effect=payload.effect.value,
         priority=payload.priority,
         enabled=payload.enabled,
+        semantics_version=version,
+        conditions=conditions,
     )
     db.add(policy)
     try:
@@ -102,16 +111,39 @@ def update_policy(
     limit_mutation(auth.user.id)
     policy = owned_policy(db, policy_id, auth.user.id)
     changes = payload.model_dump(exclude_unset=True)
-    for field in _REQUIRED_UPDATES:
+    for field in (*_REQUIRED_UPDATES, "semantics_version", "conditions"):
         if field in changes and changes[field] is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{field} cannot be null.")
     for field, value in changes.items():
         if field == "effect" and value is not None:
             value = value.value
         setattr(policy, field, value)
+    # A missing or non-list value must not become an empty list. Empty would
+    # turn a version 2 restriction into an unconditional tool rule.
+    if not isinstance(policy.conditions, list):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="The stored policy definition is invalid.",
+        )
+    try:
+        version, conditions = normalize_policy_fields(
+            policy.tool, policy.action, policy.semantics_version, policy.conditions
+        )
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    policy.semantics_version = version
+    policy.conditions = conditions
     try:
         db.commit()
         db.refresh(policy)
+    except StaleDataError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The policy changed before this update was saved.",
+        )
     except SQLAlchemyError:
         db.rollback()
         raise _database_unavailable()

@@ -57,11 +57,18 @@ class Policy(Base):
     effect: Mapped[str] = mapped_column(String(32), nullable=False)
     priority: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Version 1 is the original priority rule and has no conditions.
+    # Version 2 adds a conjunction of typed conditions. Existing rows stay version 1.
+    semantics_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    conditions: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default="[]")
+    # Incremented on every update so a stale write cannot replace a newer definition.
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     agent: Mapped[Agent] = relationship(back_populates="policies")
 
     __table_args__ = (Index("ix_policies_agent_order", "agent_id", "priority", "created_at", "id"),)
+    __mapper_args__ = {"version_id_col": revision}
 
 
 class ActionRequest(Base):

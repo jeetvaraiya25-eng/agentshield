@@ -999,3 +999,182 @@ def test_explanation_is_owner_scoped_and_releases_the_database_before_the_provid
     with SessionLocal() as db:
         row = db.get(ActionRequest, uuid.UUID(action_id))
     assert row is not None and row.decision == "ALLOW" and row.execution_status == "not_started"
+
+
+def _conditional_payment(client: TestClient, account: dict[str, str], agent_id: str, effect: str, conditions: list) -> dict:
+    response = client.post(
+        "/policies",
+        json={
+            "agent_id": agent_id,
+            "name": f"conditional-{effect}",
+            "tool": "payments",
+            "action": "charge",
+            "effect": effect,
+            "priority": 10,
+            "semantics_version": 2,
+            "conditions": conditions,
+        },
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _submit_charge(api_key: str, agent_id: str):
+    return TestClient(app).post(
+        "/actions",
+        json={
+            "agent_id": agent_id,
+            "tool": "payments",
+            "action": "charge",
+            "arguments": {"amount": 20, "currency": "USD"},
+        },
+        headers=bearer(api_key),
+    )
+
+
+def test_conditional_allow_execution_invokes_the_simulator_once(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Conditional Allow")
+    created = _create_agent(owner, account, "conditional-allow")
+    _conditional_payment(
+        owner,
+        account,
+        created["id"],
+        "ALLOW",
+        [{"field": "amount", "operator": "lte", "value": 100}, {"field": "currency", "operator": "eq", "value": "USD"}],
+    )
+    submitted = _submit_charge(created["api_key"], created["id"])
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["decision"] == "ALLOW"
+    outcomes = _race_execution(submitted.json()["id"], created["id"], created["api_key"])
+    assert sorted(outcomes) == [200, 409]
+    assert calls == [1]
+
+
+def test_conditional_approval_decisions_create_one_record():
+    from app.routes.approvals import decide_approval
+    from app.schemas.approvals import ApprovalDecision
+
+    owner = TestClient(app)
+    account = _register(owner, "Conditional Approval")
+    created = _create_agent(owner, account, "conditional-approval")
+    _conditional_payment(
+        owner,
+        account,
+        created["id"],
+        "REQUIRE_APPROVAL",
+        [{"field": "amount", "operator": "lte", "value": 100}, {"field": "currency", "operator": "eq", "value": "USD"}],
+    )
+    submitted = _submit_charge(created["api_key"], created["id"])
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["decision"] == "REQUIRE_APPROVAL"
+    action_id = submitted.json()["id"]
+    approval_id = _approval_for(action_id).id
+    barrier = threading.Barrier(2)
+    outcomes: list[int] = []
+    lock = threading.Lock()
+
+    def attempt(decision: str) -> None:
+        barrier.wait(timeout=5)
+        assert SessionLocal is not None
+        db = SessionLocal()
+        try:
+            try:
+                decide_approval(
+                    db,
+                    approval_id,
+                    ApprovalDecision(status=decision, comment="conditional race"),
+                    "Conditional Approval",
+                    uuid.UUID(account["user_id"]),
+                )
+                code = 200
+            except HTTPException as exc:
+                code = exc.status_code
+        finally:
+            db.close()
+        with lock:
+            outcomes.append(code)
+
+    threads = [
+        threading.Thread(target=attempt, args=("approved",)),
+        threading.Thread(target=attempt, args=("rejected",)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert sorted(outcomes) == [200, 409]
+    assert _audit_count(action_id, "approval_decided") == 1
+
+
+def test_conditional_approved_execution_invokes_the_simulator_once(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Conditional Execute")
+    created = _create_agent(owner, account, "conditional-execute")
+    _conditional_payment(
+        owner,
+        account,
+        created["id"],
+        "REQUIRE_APPROVAL",
+        [{"field": "amount", "operator": "lte", "value": 100}, {"field": "currency", "operator": "eq", "value": "USD"}],
+    )
+    submitted = _submit_charge(created["api_key"], created["id"])
+    assert submitted.status_code == 201, submitted.text
+    action_id = submitted.json()["id"]
+    approval = _approval_for(action_id)
+    decided = owner.post(
+        f"/approvals/{approval.id}/decision",
+        json={"status": "approved", "comment": "Within the cap"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert decided.status_code == 200, decided.text
+    outcomes = _race_execution(action_id, created["id"], created["api_key"])
+    assert sorted(outcomes) == [200, 409]
+    assert calls == [1]
+    replay = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    assert replay.status_code == 409
+    assert calls == [1]
+
+
+def test_conditional_block_execution_does_not_invoke_the_simulator(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    monkeypatch.setattr(executor, "invoke", lambda *args, **kwargs: calls.append(1))
+    owner = TestClient(app)
+    account = _register(owner, "Conditional Block")
+    created = _create_agent(owner, account, "conditional-block")
+    _conditional_payment(
+        owner,
+        account,
+        created["id"],
+        "BLOCK",
+        [{"field": "amount", "operator": "gt", "value": 10}],
+    )
+    submitted = _submit_charge(created["api_key"], created["id"])
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["decision"] == "BLOCK"
+    outcomes = _race_execution(submitted.json()["id"], created["id"], created["api_key"])
+    assert sorted(outcomes) == [403, 409]
+    assert calls == []
