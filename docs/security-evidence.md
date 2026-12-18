@@ -84,6 +84,37 @@ The approved-payment performance runs on PostgreSQL at concurrency 2 were not co
 
 Production acceptance confirmed the live proxy, session login, policy creation, simulated execution, blocked execution, and cleanup of the temporary records. It also showed two invalid simulator payloads stored as `prevented`. The SDK installed for that check classified those HTTP 403 responses as `UncertainExecution` and did not retry them. That observation stays historical. The repository SDK now raises `RequestRejected` for the exact detail `The stored arguments are not valid for this tool.` and still does not retry. Version `0.1.0` installed before the correction does not include that recognition. Neither result is an additional benchmark scenario, and neither is counted inside the 100.
 
+## Independently verifiable package
+
+The sanitized historical observations are published under `evidence/`. A third party can check them from a clone of this repository:
+
+```bash
+PYTHONPATH="backend:sdk/src:." python evidence/verify.py
+```
+
+The command does not need production credentials, Supabase, Gemini, a running backend, or the private `benchmark/results/` directory.
+
+Keep these records distinct:
+
+| Record | What it is |
+| --- | --- |
+| Expected scenario definitions | Declared outcomes in `benchmark/scenarios.py`, exported to `benchmark/dataset/security-dataset.json` |
+| Actual historical observations | What the 2 December 2026 runs recorded, published under `evidence/security/2026-12-02/` |
+| Derived metrics | Figures recalculated by `evidence/verify.py` from those observations and the current scenario registry |
+| Corrected metrics | Report `71ac6d44`, scope `recalculated_from_stored_observations` |
+| Pre-correction metrics | Report `83319c0f`, scope `combined_scenario_metrics` |
+| Failed performance workloads | `a714fa8b`, `aed7270a`, and `2392ba70` |
+| Later successful workloads | `6c8ccad3` and `7703cde3`, stored separately from the failures |
+| Newly reproduced results | None. This package does not contain a benchmark run produced for publication |
+
+Report `83319c0f` and report `71ac6d44` contain the same underlying scenario observations. Their denominators differ because the corrected report recalculated metric membership. Approval refusal moved from 16/16 to 12/12. Policy false positives moved from 0/18 to 0/7, and policy false negatives from 0/18 to 0/11. Block relaxation (0/8) and approval relaxation (0/3) were added. No actual outcome was replaced by an expected outcome.
+
+The 98 sequential scenario statuses can be re-derived with `benchmark.classification.judge` from the stored `actual` fields and the scenario registry. The 30 execution-contention trials can be reclassified with `benchmark.trials.classify_execution_trial`. The 30 approval-contention trials do not store `approval_rows` or `winner_status`, so the original approval classifier cannot be reapplied in full. The verifier checks every field those trial records do contain and reports that limitation.
+
+The security measurements were produced from a dirty worktree at `8a760b09ccf37810adbd48901dd47f3244295da1`. The performance measurements were produced from a dirty worktree at `7badad5a5c080f7c209a40de6468bc1028d219da`. Neither worktree diff was preserved. Commit `cdbc06c393b0844252e84d48aabebae754763eb8` is the published tree. It did not produce these measurements. Checking the published files is not the same as reproducing the historical environment. SHA-256 checksums establish artifact integrity. They are not independent proof that the original observations were correct.
+
+An unsuccessful HTTP response does not prove that the underlying operation did not execute. The three historical payment failures remain unresolved. The later passing runs and `diagnostic-m18-07.json` are kept separate. They do not establish the root cause and do not prove that the historical problem was fixed.
+
 ## What is not claimed
 
 The evaluation does not prove security against every future input. It does not cover tools that never call AgentShield. It does not turn the historical HTTP 503 performance result into a pass.

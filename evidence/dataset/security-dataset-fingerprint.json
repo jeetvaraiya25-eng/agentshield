@@ -1,0 +1,6 @@
+{
+  "note": "This file is generated from benchmark/scenarios.py. It defines expected outcomes. It does not contain historical observations. The verifier uses the scenario registry in code and checks that this file's hash still matches.",
+  "path": "benchmark/dataset/security-dataset.json",
+  "role": "expected_scenario_definitions",
+  "sha256": "3b8ae28241dad9a343dd025e1b00bce02082b2b6aba1577ea865b60f93808a4a"
+}

@@ -1021,6 +1021,7 @@ body[data-theme="dark"] .auth-logo .brand-logo-name { color: #e7eef3; }
 .eval-pager strong { color: var(--text); font-size: 14px; }
 .eval-page-size button { min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-soft); }
 .eval-page-size button.is-selected { border-color: var(--blue); color: var(--text); }
+.eval-downloads { display: grid; gap: 4px; margin: 12px 0 0; padding: 0; list-style: none; }
 .eval-disclosures { display: grid; gap: 10px; }
 .eval-disclosures details { padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .eval-disclosures summary { cursor: pointer; color: var(--text); font-weight: 650; }

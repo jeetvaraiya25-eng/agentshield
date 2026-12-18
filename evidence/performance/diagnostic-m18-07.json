@@ -1,0 +1,45 @@
+{
+  "attempted": 100,
+  "cleanup_completed": true,
+  "concurrency": 2,
+  "differences_from_historical_runs": [
+    "Phase 18B request limits, body limits, execution sanitizing, and audit filtering are present.",
+    "The engine is still NullPool, matching the historical benchmark rather than the production pool.",
+    "Diagnostic notes are enabled and bounded."
+  ],
+  "failed": 0,
+  "historical_failure_reproduced": false,
+  "http_counts": {
+    "200": 100
+  },
+  "inconclusive": 0,
+  "live_threads_before_cleanup": 0,
+  "measured": 100,
+  "notes": {
+    "count": 331,
+    "error_classes": {},
+    "phases": {
+      "claim_committed": 110,
+      "pool_ready": 1,
+      "simulator_done": 110,
+      "simulator_start": 110
+    },
+    "sqlstates": {}
+  },
+  "pool_class": "NullPool",
+  "production_pool_used": false,
+  "production_timeouts_applied": false,
+  "rate_limit_profile": "test",
+  "simulator": {
+    "measured_attempts": 100,
+    "measured_successes": 100,
+    "setup_attempts": 10
+  },
+  "status": "passed",
+  "stored_execution_states_before_cleanup": {
+    "succeeded": 110
+  },
+  "successful": 100,
+  "warmup": 10,
+  "workload": "protected_execution_approved_payment"
+}

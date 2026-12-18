@@ -136,7 +136,7 @@ export function EvaluationPage() {
   return (
     <div className="page-content evaluation-page">
       <PageHeading description="Explore AgentShield's measured security testing results." eyebrow="Static snapshot" title="Security evaluation" />
-      <p className="eval-notice">This is a controlled local evaluation. It is not a production guarantee or a security certification.</p>
+      <p className="eval-notice">These figures are a historical controlled evaluation from 2 December 2026. This page is not a new benchmark run, a production guarantee, or a security certification.</p>
 
       <div className="eval-kpis">
         <Kpi icon="checkCircle" label="Scenarios passed" value={fraction(snapshot.metrics.overall_scenario_pass_rate)} detail="Evaluable registered scenarios." />
@@ -215,7 +215,29 @@ export function EvaluationPage() {
               <li><span>Attempted</span><strong>{history.attempted}</strong></li>
             </ul>
           </div>
-          <p className="eval-note">HTTP 503 is unsuccessful. These workloads remain unresolved and are separate from the corrected security evaluation. They are not merged into the scenario or trial totals.</p>
+          <p className="eval-note">HTTP 503 is unsuccessful. An unsuccessful HTTP response does not prove that the underlying operation did not execute. These workloads remain unresolved and are separate from the corrected security evaluation. They are not merged into the scenario or trial totals.</p>
+        </div>
+      </Panel>
+
+      <Panel className="eval-panel" title="Evidence and verification">
+        <div className="eval-body">
+          <p className="eval-note">The downloads below are sanitized copies of the historical observations behind this page. They live in this repository at <code>evidence/</code> and are served from <code>frontend/public/evidence/</code>. They are the 2 December 2026 measurements, not a new run.</p>
+          <p className="eval-note">The security measurements came from a dirty worktree at commit 8a760b09. The performance measurements came from a dirty worktree at commit 7badad5a. Those worktree diffs were not preserved. Checksums show that these published files still match their recorded bytes. They do not by themselves prove that the original observations were correct.</p>
+          <ul className="eval-downloads">
+            <li><a className="text-link" href="/evidence/corrected-report.json" download>Corrected security report</a></li>
+            <li><a className="text-link" href="/evidence/scenarios.jsonl" download>Security scenario observations</a></li>
+            <li><a className="text-link" href="/evidence/trials.jsonl" download>Concurrency trial observations</a></li>
+            <li><a className="text-link" href="/evidence/pre-correction-report.json" download>Pre-correction security report</a></li>
+            <li><a className="text-link" href="/evidence/historical-failures/a714fa8b.json" download>Historical payment failure a714fa8b</a></li>
+            <li><a className="text-link" href="/evidence/historical-failures/aed7270a.json" download>Historical payment failure aed7270a</a></li>
+            <li><a className="text-link" href="/evidence/historical-failures/2392ba70.json" download>Historical payment failure 2392ba70</a></li>
+            <li><a className="text-link" href="/evidence/later-passes/6c8ccad3.json" download>Later payment pass 6c8ccad3</a></li>
+            <li><a className="text-link" href="/evidence/later-passes/7703cde3.json" download>Later payment pass 7703cde3</a></li>
+            <li><a className="text-link" href="/evidence/diagnostic-m18-07.json" download>Diagnostic m18-07</a></li>
+            <li><a className="text-link" href="/evidence/manifest.json" download>Artifact integrity manifest</a></li>
+            <li><a className="text-link" href="/evidence/HOW-TO-VERIFY.txt" download>Independent verification instructions</a></li>
+          </ul>
+          <p className="eval-note">From a clone of this repository, run <code>PYTHONPATH="backend:sdk/src:." python evidence/verify.py</code>. The command uses tracked files only. The 98 sequential scenarios and the 30 execution-contention trials are re-derived from stored observations. The 30 approval-contention trials do not store approval row count or winner status, so those two checks cannot be recomputed. The 30/30 approval result on this page uses the fields that were recorded. Later passing runs and the diagnostic stay separate from the three historical failures. They do not establish the cause of those failures and they do not prove a fix.</p>
         </div>
       </Panel>
 
@@ -286,7 +308,7 @@ export function EvaluationPage() {
         </details>
         <details>
           <summary>Report provenance</summary>
-          <p>Report {snapshot.source_report_id}. Generated {snapshot.generated_at}. Implementation {snapshot.implementation_version}. Schema {snapshot.schema_version}. Commit {snapshot.source_commit}. Measurement worktree was {snapshot.source_worktree_dirty ? "dirty" : "clean"}. Fingerprint {snapshot.source_fingerprint}. Metrics scope {snapshot.metrics_scope}.</p>
+          <p>Report {snapshot.source_report_id}. Generated {snapshot.generated_at}. Implementation {snapshot.implementation_version}. Schema {snapshot.schema_version}. Commit {snapshot.source_commit}. Measurement worktree was {snapshot.source_worktree_dirty ? "dirty" : "clean"}. The dirty worktree diff was not preserved, so this checkout is not an exact replay of the measurement. Fingerprint {snapshot.source_fingerprint}. Metrics scope {snapshot.metrics_scope}.</p>
           <p>SQLite sequential run {snapshot.component_runs.sqlite_sequential.run_id}, generated {snapshot.component_runs.sqlite_sequential.generated_at}, fingerprint {snapshot.component_runs.sqlite_sequential.source_fingerprint}.</p>
           <p>PostgreSQL concurrency run {snapshot.component_runs.postgresql_concurrency.run_id}, generated {snapshot.component_runs.postgresql_concurrency.generated_at}, fingerprint {snapshot.component_runs.postgresql_concurrency.source_fingerprint}.</p>
         </details>

@@ -1,0 +1,20 @@
+name: evidence
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install benchmark dependencies
+        run: python -m pip install -r benchmark/requirements.txt
+      - name: Verify published evidence
+        run: PYTHONPATH="backend:sdk/src:." python evidence/verify.py
+      - name: Run evidence package tests
+        run: PYTHONPATH="backend:sdk/src:." python -m pytest benchmark/tests/test_evidence_package.py -q

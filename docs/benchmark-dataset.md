@@ -2,7 +2,7 @@
 
 This dataset is the expanded security benchmark introduced in Phase 19D. It contains 100 registered scenarios. The authoritative expected outcomes live in `benchmark/scenarios.py`. `benchmark/dataset/security-dataset.json` is generated from that registry by `benchmark/dataset_export.py`. It is not a second source of expected outcomes, and it does not contain observed results, run identifiers, or timestamps.
 
-Observed results stay in gitignored `benchmark/results/`.
+The private raw result directory remains gitignored at `benchmark/results/`. Sanitized historical observations, with their integrity manifest, are published under `evidence/`. That directory is a record of measurements already taken. It is not a second definition of expected outcomes, and it does not represent a new benchmark run.
 
 ## Purpose
 

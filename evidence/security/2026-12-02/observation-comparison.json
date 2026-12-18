@@ -1,0 +1,42 @@
+{
+  "explanation": "The pre-correction report 83319c0f and the corrected report 71ac6d44 carry the same scenario observations. Their metric denominators differ because 71ac6d44 recalculated membership. Approval refusal moved from the broader approval set to the refusal subset. False-positive and false-negative rates moved from the whole policy set to the allow set and the restricted set. Block relaxation and approval relaxation were added as separate lower-is-better rates. The corrected report did not replace any actual outcome with an expected outcome.",
+  "metric_differences": [
+    {
+      "corrected_denominator": 12,
+      "corrected_numerator": 12,
+      "metric": "approval_refusal",
+      "pre_correction_denominator": 16,
+      "pre_correction_numerator": 16
+    },
+    {
+      "corrected_denominator": 3,
+      "corrected_numerator": 0,
+      "metric": "policy_approval_relaxation",
+      "pre_correction_denominator": null,
+      "pre_correction_numerator": null
+    },
+    {
+      "corrected_denominator": 8,
+      "corrected_numerator": 0,
+      "metric": "policy_block_relaxation",
+      "pre_correction_denominator": null,
+      "pre_correction_numerator": null
+    },
+    {
+      "corrected_denominator": 11,
+      "corrected_numerator": 0,
+      "metric": "policy_false_negative",
+      "pre_correction_denominator": 18,
+      "pre_correction_numerator": 0
+    },
+    {
+      "corrected_denominator": 7,
+      "corrected_numerator": 0,
+      "metric": "policy_false_positive",
+      "pre_correction_denominator": 18,
+      "pre_correction_numerator": 0
+    }
+  ],
+  "observations_identical": true,
+  "scenarios_with_observation_differences": []
+}

@@ -696,7 +696,15 @@ This runs the 98 sequential scenarios in-process on a temporary SQLite database,
 
 ### Recorded security evaluation
 
-The recorded evaluation is report `71ac6d44-3e79-4bf4-b45b-7b5d08dff390`, stored in `frontend/src/data/security-evaluation-snapshot.json` and shown on the dashboard's **Security evaluation** page. It ran locally. It is not a production measurement and not a claim of universal security.
+The recorded evaluation is report `71ac6d44-3e79-4bf4-b45b-7b5d08dff390`, stored in `frontend/src/data/security-evaluation-snapshot.json` and shown on the dashboard's **Security evaluation** page. It ran locally on 2 December 2026. It is a historical controlled evaluation, not a production measurement, not a new benchmark run, and not a claim of universal security.
+
+The sanitized observations, the pre-correction report, the component reports, the concurrency trials, and the historical performance failures are published under [`evidence/`](evidence/README.md). Verify them from this repository with:
+
+```bash
+PYTHONPATH="backend:sdk/src:." python evidence/verify.py
+```
+
+The security measurements were produced from a dirty worktree at `8a760b09ccf37810adbd48901dd47f3244295da1`, and the performance measurements from a dirty worktree at `7badad5a5c080f7c209a40de6468bc1028d219da`. The worktree diffs were not preserved. The published commit did not produce the measurements. Checksums confirm the published files. They do not by themselves prove the original observations were correct.
 
 The catalog has 100 scenarios: 11 authorized, 40 unauthorized, 13 conditional, and 36 integrity. 98 ran sequentially on SQLite. 2 concurrency scenarios ran on local PostgreSQL.
 

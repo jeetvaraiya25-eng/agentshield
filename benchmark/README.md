@@ -10,6 +10,10 @@ A passing result means the declared security outcome matched. It does not mean t
 
 Latency and throughput are measured by the separate performance command below. They are not part of the security-scenario pass or fail result.
 
+## Published historical evidence
+
+The measurements already taken are sanitized and published under `evidence/`. That package separates expected scenario definitions, actual historical observations, corrected metrics, failed performance workloads, and later successful workloads. No new benchmark run is represented there. Verify the published files with `python evidence/verify.py` as described in [evidence/README.md](../evidence/README.md). The private `benchmark/results/` directory stays gitignored.
+
 ## Requirements
 
 Python 3.11 or newer is required. The measurements in the current reports used Python 3.14.
