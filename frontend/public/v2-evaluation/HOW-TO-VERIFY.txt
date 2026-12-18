@@ -1,0 +1,30 @@
+AgentShield V2 controlled evaluation
+
+These files are separate from evidence/. They are not the original hackathon measurements.
+
+argument-benchmark.json
+  schema: argument-security-dataset-1
+  passed: 23
+  failed: 0
+  dataset fingerprint: 5e455a8014d0faabd42954d93cc400c079ec9c7f8f2b5889a380daeed86e3c63
+  fingerprint scope: declared cases and expected outcomes, not the application source
+  python: 3.14.8
+  command: PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.argument_benchmark
+
+recipient-benchmark.json
+  schema: recipient-policy-dataset-1
+  passed: 10
+  failed: 0
+  dataset fingerprint: 1f82c42271de6eaf33e3fa96561b8818293eaee389bfec729d460bc94bf5afe3
+  fingerprint scope: declared cases and expected outcomes, not the application source
+  python: 3.14.8
+  command: PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.recipient_benchmark
+
+The recipient file includes nine payment scenarios and one policy-collection observation. Expected decisions are declared in benchmark/recipient_benchmark.py. A verifier rejects a report that hides a failing observation or changes an expected decision.
+
+Reproduce from a clean checkout of this worktree:
+
+  PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.argument_benchmark /tmp/argument-benchmark
+  PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.recipient_benchmark /tmp/recipient-benchmark
+
+Compare source_fingerprint, passed, and failed with the files in this directory. source_fingerprint is the dataset fingerprint. It is not an application-source fingerprint. Do not merge these runs with the 100-scenario evidence set.

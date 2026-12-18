@@ -231,8 +231,10 @@ export const api = {
   createPolicy: (details) => request("/policies", { method: "POST", body: details, csrf: true }),
   updatePolicy: (policyId, details) =>
     request(`/policies/${encodeURIComponent(policyId)}`, { method: "PATCH", body: details, csrf: true }),
-  deletePolicy: (policyId) =>
-    request(`/policies/${encodeURIComponent(policyId)}`, { method: "DELETE", csrf: true }),
+  deletePolicy: (policyId, expectedRevision) => {
+    const revision = Number.isInteger(expectedRevision) ? `?expected_revision=${expectedRevision}` : "";
+    return request(`/policies/${encodeURIComponent(policyId)}${revision}`, { method: "DELETE", csrf: true });
+  },
   approvals: (status = "pending", limit = 50) =>
     request(withQuery("/approvals", { status, limit: String(limit), offset: "0" })),
   action: (actionId) => request(`/actions/${encodeURIComponent(actionId)}`),

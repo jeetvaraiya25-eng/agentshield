@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { AgentPicker, Button, EmptyState, ErrorState, formatDate, getErrorMessage, Icon, LoadingState, PageHeading, Panel } from "../components/Ui.jsx";
 import { api } from "../services/api.js";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
-import { actionStateView, executionCopy, explanationSourceLabel, humanize, safeJson } from "../services/records.js";
+import { policyReasonLabel } from "../services/policy-conditions.js";
+import { actionStateView, argumentRows, executionCopy, explanationSourceLabel, humanize, safeJson } from "../services/records.js";
 import { usePagedList } from "./paging.jsx";
 
 export function ActionsPage({ agentId, onOpenAgents, onSelectAgent, onOpenAction, revision = 0 }) {
@@ -87,6 +88,7 @@ export function ActionDetailPage({ actionId, onBack }) {
   const [explainError, setExplainError] = useState("");
   const [explaining, setExplaining] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [reasonCode, setReasonCode] = useState(undefined);
 
   React.useEffect(() => {
     let active = true;
@@ -94,6 +96,17 @@ export function ActionDetailPage({ actionId, onBack }) {
     setError(null);
     setExplanation(null);
     setExplainError("");
+    setReasonCode(undefined);
+    api.listAudit({ action_request_id: actionId, event_type: "action_decided" }, { limit: 5 }).then(
+      (page) => {
+        if (!active) return;
+        const found = page.items?.find((item) => item.policy_reason_code);
+        setReasonCode(found?.policy_reason_code ?? null);
+      },
+      () => {
+        if (active) setReasonCode(null);
+      },
+    );
     api.action(actionId).then(
       (result) => {
         if (!active) return;
@@ -151,7 +164,17 @@ export function ActionDetailPage({ actionId, onBack }) {
         </section>
         <section>
           <h2>Arguments</h2>
-          <pre className="safe-block">{safeJson(action.arguments)}</pre>
+          {argumentRows(action.arguments).length ? (
+            <dl className="argument-list">
+              {argumentRows(action.arguments).map((row) => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+            </dl>
+          ) : <p>No arguments were stored.</p>}
+          <p>Resource is stored with the request hash and is not an authorization input.</p>
+        </section>
+        <section>
+          <h2>Authorization reason</h2>
+          <p>{reasonCode === undefined ? "Loading the stored reason code…" : policyReasonLabel(reasonCode)}</p>
+          <p>This is the reason stored when the action was decided. A later policy change can still block execution. Gemini does not choose this reason.</p>
         </section>
         <section>
           <h2>Execution result</h2>

@@ -6,13 +6,14 @@ These routes store rules. They do not decide whether an action is allowed.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import func, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm.exc import StaleDataError
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.database.models import Policy
+from app.database.models import Agent, Policy
+from app.security.policy_contract import MAX_POLICIES
 from app.schemas.policies import PolicyCreate, PolicyRead, PolicyUpdate, normalize_policy_fields
 from app.security.access import owned_agent, owned_policy
 from app.security.dependencies import HumanAuth, get_current_user, require_csrf
@@ -48,6 +49,10 @@ def create_policy(
         )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    try:
+        _reserve_policy_slot(db, payload.agent_id)
+    except HTTPException:
+        raise
     policy = Policy(
         agent_id=payload.agent_id,
         name=payload.name,
@@ -64,6 +69,14 @@ def create_policy(
     try:
         db.commit()
         db.refresh(policy)
+    except IntegrityError as exc:
+        db.rollback()
+        if "policy_limit" in str(getattr(exc, "orig", exc)):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="This agent already has 100 policies.",
+            ) from None
+        raise _database_unavailable() from None
     except SQLAlchemyError:
         db.rollback()
         raise _database_unavailable()
@@ -114,6 +127,18 @@ def update_policy(
     for field in (*_REQUIRED_UPDATES, "semantics_version", "conditions"):
         if field in changes and changes[field] is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{field} cannot be null.")
+    revision_sent = "expected_revision" in changes
+    expected_revision = changes.pop("expected_revision", None)
+    if ("conditions" in changes or "semantics_version" in changes) and not revision_sent:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Send the policy revision when changing conditions.",
+        )
+    if revision_sent and expected_revision != policy.revision:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The policy changed before this update was saved.",
+        )
     for field, value in changes.items():
         if field == "effect" and value is not None:
             value = value.value
@@ -153,12 +178,23 @@ def update_policy(
 @router.delete("/{policy_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_policy(
     policy_id: UUID,
+    expected_revision: int | None = None,
     db: Session = Depends(get_db),
     auth: HumanAuth = Depends(require_csrf),
 ) -> Response:
-    """Remove one policy. The agent is left in place."""
+    """Remove one policy. The agent is left in place.
+
+    expected_revision is optional so an older client can still delete. When it
+    is sent and does not match, the row stays. The dashboard always sends the
+    revision it loaded.
+    """
     limit_mutation(auth.user.id)
     policy = owned_policy(db, policy_id, auth.user.id)
+    if expected_revision is not None and expected_revision != policy.revision:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The policy changed before this update was saved.",
+        )
     try:
         db.delete(policy)
         db.commit()
@@ -166,3 +202,26 @@ def delete_policy(
         db.rollback()
         raise _database_unavailable()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _reserve_policy_slot(db: Session, agent_id: UUID) -> None:
+    """Lock the agent row, then refuse a 101st policy. Existing rows stay."""
+    try:
+        locked = db.execute(
+            update(Agent).where(Agent.id == agent_id).values(updated_at=Agent.updated_at)
+        )
+        if locked.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found.")
+        count = db.scalar(select(func.count()).select_from(Policy).where(Policy.agent_id == agent_id))
+    except HTTPException:
+        raise
+    except SQLAlchemyError:
+        db.rollback()
+        raise _database_unavailable()
+    if int(count or 0) >= MAX_POLICIES:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="This agent already has 100 policies.",
+        )

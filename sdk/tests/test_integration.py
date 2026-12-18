@@ -294,3 +294,40 @@ def test_resume_is_read_only_and_a_withheld_execute_is_not_retried():
     withheld.close()
     resumed.close()
     human.close()
+
+
+def test_sdk_payment_recipient_uses_the_backend_decision():
+    human = _human()
+    account = _account(human)
+    created = _agent(human, account, "sdk-recipient")
+    _policy(human, account, created["id"], "payments", "charge", "ALLOW")
+    response = human.post(
+        "/policies",
+        json={
+            "agent_id": created["id"],
+            "name": "recipient-block",
+            "tool": "payments",
+            "action": "charge",
+            "effect": "BLOCK",
+            "semantics_version": 2,
+            "conditions": [{"field": "recipient", "operator": "ne", "value": "Shop_1"}],
+        },
+        headers=account["headers"],
+    )
+    assert response.status_code == 201, response.text
+    from agentshield import ExecutionConflict
+
+    client, transport = _sdk(created)
+    legacy = client.submit("payments", "charge", {"amount": 20, "currency": "USD"})
+    assert legacy.decision == "BLOCK"
+    allowed = client.submit("payments", "charge", {"amount": 20, "currency": "USD", "recipient": "Shop_1"})
+    assert allowed.decision == "ALLOW"
+    finished = client.execute(allowed.id)
+    assert finished.result.outcome == "charged"
+    with pytest.raises(ExecutionConflict):
+        client.execute(allowed.id)
+    assert transport.calls.count(("POST", f"/actions/{allowed.id}/execute")) == 2
+    denied = client.submit("payments", "charge", {"amount": 20, "currency": "USD", "recipient": "shop_1"})
+    assert denied.decision == "BLOCK"
+    client.close()
+    human.close()

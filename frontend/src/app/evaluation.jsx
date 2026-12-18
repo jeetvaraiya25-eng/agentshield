@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, EmptyState, Icon, OptionMenu, PageHeading, Panel } from "../components/Ui.jsx";
 import snapshot from "../data/security-evaluation-snapshot.json";
+import v2 from "../data/v2-evaluation.json";
 import { catalogParts, displayValue, filterScenarios, metricPercent, paginate, shareLabel, stateLabel } from "./evaluation-view.js";
 
 const GROUPS = [
@@ -196,6 +197,31 @@ export function EvaluationPage() {
             />
           </div>
           <p className="eval-callout">Trials with demonstrated request overlap {fraction(snapshot.trial_metrics.trials_with_demonstrated_request_overlap)}. {snapshot.trial_metrics.trials_with_demonstrated_request_overlap.definition}</p>
+        </div>
+      </Panel>
+
+      <Panel className="eval-panel" title="AgentShield V2 evaluation">
+        <div className="eval-body">
+          <p className="eval-note">{v2.separation}</p>
+          {v2.sections.map((section) => (
+            <section key={section.title}>
+              <h3>{section.title}</h3>
+              <p className="eval-note">{section.summary}</p>
+              <ul className="eval-downloads">
+                {(section.rows || []).map((row) => <li key={row.label}><span>{row.label}</span> <strong>{row.value}</strong></li>)}
+              </ul>
+            </section>
+          ))}
+          <ul className="eval-downloads">
+            <li><a className="text-link" href="/v2-evaluation/argument-benchmark.json" download>Argument-aware observations</a></li>
+            <li><a className="text-link" href="/v2-evaluation/recipient-benchmark.json" download>Recipient and collection observations</a></li>
+            <li><a className="text-link" href="/v2-evaluation/HOW-TO-VERIFY.txt" download>V2 verification instructions</a></li>
+          </ul>
+          <h3>Remaining limitations</h3>
+          <ul className="eval-downloads">
+            {v2.limitations.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+          <p className="eval-note">{v2.verification}</p>
         </div>
       </Panel>
 

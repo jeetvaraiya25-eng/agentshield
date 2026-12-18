@@ -48,6 +48,14 @@ class PolicyUpdate(BaseModel):
     enabled: bool | None = None
     semantics_version: int | None = None
     conditions: list | None = None
+    expected_revision: int | None = Field(default=None, ge=0)
+
+    @field_validator("expected_revision", mode="before")
+    @classmethod
+    def revision_is_an_integer(cls, value: object) -> object:
+        if value is None or type(value) is int:
+            return value
+        raise ValueError("The policy revision is not valid.")
 
     @field_validator("semantics_version", mode="before")
     @classmethod
@@ -73,6 +81,7 @@ class PolicyRead(BaseModel):
     enabled: bool
     semantics_version: int = 1
     conditions: list = Field(default_factory=list)
+    revision: int = 0
     created_at: datetime
 
 

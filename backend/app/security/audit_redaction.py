@@ -62,6 +62,16 @@ REASON_CODES = frozenset(
     }
 )
 HUMAN_DECISIONS = frozenset({"approved", "rejected"})
+POLICY_REASON_CODES = frozenset(
+    {
+        "legacy_match",
+        "no_match",
+        "conditional_match",
+        "restrictive_precedence",
+        "argument_rejected",
+        "invalid_policy",
+    }
+)
 UNRECOGNIZED_TOOL = "unrecognized_tool"
 UNRECOGNIZED_ACTION = "unrecognized_action"
 UNRECOGNIZED_EVENT = "unrecognized_event"
@@ -91,6 +101,7 @@ def redact_audit(
         resource_present=_resource_present(stored),
         execution_status=_choice(stored.get("execution_status"), EXECUTION_STATUSES),
         reason_code=_choice(stored.get("reason"), REASON_CODES),
+        policy_reason_code=_choice(stored.get("policy_reason_code"), POLICY_REASON_CODES),
         human_decision=_choice(stored.get("human_decision"), HUMAN_DECISIONS),
         request_hash_bound=stored.get("request_hash_bound") if isinstance(stored.get("request_hash_bound"), bool) else None,
     )

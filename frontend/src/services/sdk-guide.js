@@ -73,10 +73,29 @@ except UncertainExecution as error:
     if error.action_id is not None:
         current = client.status(error.action_id)`
 
+export const SDK_ARGUMENT = `authorized = client.submit(
+    "payments", "charge",
+    {"amount": 25, "currency": "USD", "recipient": "Shop_1"},
+)
+needs_approval = client.submit(
+    "payments", "charge",
+    {"amount": 250, "currency": "USD", "recipient": "Shop_1"},
+)
+blocked = client.submit(
+    "payments", "charge",
+    {"amount": 25, "currency": "USD", "recipient": "Other_1"},
+)
+mail = client.submit(
+    "email", "send",
+    {"to": "person@example.com", "subject": "Hello", "body": "A short note"},
+)
+removed = client.submit("files", "delete", {"path": "incoming/report.txt"})
+rows = client.submit("database", "read", {"table": "customers", "limit": 5})`
+
 export const SIMULATED_OPERATIONS = [
   ["email", "send", "to, subject, and body"],
   ["files", "delete", "path"],
-  ["payments", "charge", "amount as a positive integer, and currency as three uppercase letters"],
+  ["payments", "charge", "amount as a simulated integer from 1 to 1000000, currency as three uppercase letters, and an optional recipient label"],
   ["database", "read", "table of customers or orders, and limit from 1 to 5"],
 ];
 
@@ -88,4 +107,5 @@ export const SDK_FACTS = [
   "Revocation is a human session request, POST /agents/{agent_id}/credentials/{credential_id}/revoke. The SDK has no revoke method. A revoked key cannot authorize a later request.",
   "Each agent has its own policies. Creating another agent does not change the first agent's rules.",
   "An agent that calls a tool directly, outside AgentShield, is not controlled by these policies.",
+  "A payment recipient is a simulated label. It is not a bank beneficiary. A version 2 Allow that does not match does not narrow a broader legacy Allow. A matching version 2 Block or Require approval does.",
 ];

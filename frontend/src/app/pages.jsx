@@ -18,6 +18,7 @@ import {
   settlePolicyPreview,
 } from "../services/agent-view.js";
 import { approvalPresentation, decisionSubmissionAllowed, validateApprovalList } from "../services/approvals.js";
+import { MAX_POLICIES, summarizePolicy } from "../services/policy-conditions.js";
 import { recentDecisionView } from "../services/records.js";
 import { api } from "../services/api.js";
 import {
@@ -794,7 +795,7 @@ function AgentPolicyRule({ policy, onChange, busy }) {
     <div className="rule-row">
       <div className="rule-copy">
         <strong>{humanize(policy.action || policy.name)}</strong>
-        <small>{policy.enabled ? "" : "Disabled. This rule does not match. "}{policy.description || `${humanize(policy.tool || "Any tool")} · ${humanize(policy.action || "any action")}`}</small>
+        <small>{policy.enabled ? "" : "Disabled. This rule does not match. "}{Number(policy.semantics_version) === 2 ? "Argument-aware. " : "Legacy. "}{summarizePolicy(policy)}</small>
       </div>
       <div aria-label={`Rule for ${policy.name}`} className="segmented rule-selector" role="group">
         {effectOptions.map((option) => (
@@ -844,7 +845,7 @@ function AgentPolicyCreateModal({ agentId, onClose, onCreated }) {
   }
 
   return (
-    <Modal description="Add a rule for this agent. Requests without a matching rule remain blocked." onClose={onClose} title="Add a rule">
+    <Modal description="Add a legacy rule for this agent. Argument-aware conditions are created on the Policies page. Requests without a matching rule remain blocked." onClose={onClose} title="Add a rule">
       <form className="form-stack" onSubmit={submit}>
         <label className="field">
           <span>Rule name</span>
@@ -901,7 +902,7 @@ export function AgentDetailPage({ agentId, onBack, onChanged, onOpenPolicies, re
     setMutationError("");
     setBusyId(policy.id);
     try {
-      await api.updatePolicy(policy.id, { effect });
+      await api.updatePolicy(policy.id, { effect, expected_revision: policy.revision });
       onChanged();
     } catch (error) {
       setMutationError(getErrorMessage(error));
@@ -965,7 +966,7 @@ export function AgentDetailPage({ agentId, onBack, onChanged, onOpenPolicies, re
             <div className="detail-grid">
               <Panel
                 className="rules-panel"
-                description="Choose a rule for each action. Changes save automatically."
+                description={`Choose a rule for each action. Effect changes save automatically and send the loaded revision. ${Number.isFinite(remote.data.policyPage?.total) ? `${remote.data.policyPage.total} of ${MAX_POLICIES} policies.` : "Policy count unavailable."}`}
                 actions={<Button onClick={() => setCreateRuleOpen(true)} size="sm" type="button"><Icon name="plus" size={14} /> Add policy</Button>}
                 title="What can this agent do?"
               >

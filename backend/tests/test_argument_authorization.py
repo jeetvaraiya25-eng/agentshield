@@ -284,6 +284,7 @@ def test_policy_updates_preserve_conditions_until_an_explicit_clear():
         json={
             "semantics_version": 2,
             "conditions": [{"field": "to", "operator": "eq", "value": "person@example.com"}],
+            "expected_revision": upgraded_from_legacy["revision"],
         },
         headers=_headers(),
     )
@@ -303,7 +304,7 @@ def test_policy_updates_preserve_conditions_until_an_explicit_clear():
     assert current["conditions"][0]["field"] == "amount"
     explicit = client.patch(
         f"/policies/{created['id']}",
-        json={"semantics_version": 1, "conditions": []},
+        json={"semantics_version": 1, "conditions": [], "expected_revision": current["revision"]},
         headers=_headers(),
     )
     assert explicit.status_code == 200, explicit.text
@@ -437,3 +438,411 @@ def test_policy_update_keeps_owner_and_csrf_checks():
     saved = next(item for item in listed if item["id"] == created["id"])
     assert saved["effect"] == "BLOCK"
     assert saved["conditions"][0]["operator"] == "gt"
+
+
+def test_payment_recipient_is_a_simulated_label_and_fails_closed(monkeypatch):
+    calls = {"count": 0}
+    original = registry.invoke
+
+    def wrapped(tool, action, arguments):
+        calls["count"] += 1
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    agent_id = _agent("recipient")
+    _policy(agent_id, "ALLOW", "payments", "charge", priority=1)
+    cap = _policy(
+        agent_id,
+        "BLOCK",
+        "payments",
+        "charge",
+        semantics_version=2,
+        conditions=[{"field": "recipient", "operator": "ne", "value": "Shop_1"}],
+    )
+    open_agent = _agent("legacy-pay")
+    _policy(open_agent, "ALLOW", "payments", "charge")
+    plain = _submit(open_agent, "payments", "charge", _payment())
+    assert plain.status_code == 201, plain.text
+    assert plain.json()["decision"] == "ALLOW"
+    legacy = _submit(agent_id, "payments", "charge", _payment())
+    assert legacy.json()["decision"] == "BLOCK"
+    approved = _submit(agent_id, "payments", "charge", {**_payment(), "recipient": "Shop_1"})
+    assert approved.status_code == 201, approved.text
+    assert approved.json()["decision"] == "ALLOW"
+    other = _submit(agent_id, "payments", "charge", {**_payment(), "recipient": "shop_1"})
+    assert other.json()["decision"] == "BLOCK"
+    missing = _submit(agent_id, "payments", "charge", _payment())
+    assert missing.json()["decision"] == "BLOCK"
+    invalid = _submit(agent_id, "payments", "charge", {**_payment(), "recipient": "shop 1"})
+    assert invalid.json()["decision"] == "BLOCK"
+    held = _policy(
+        agent_id,
+        "REQUIRE_APPROVAL",
+        "payments",
+        "charge",
+        semantics_version=2,
+        priority=5,
+        conditions=[{"field": "recipient", "operator": "eq", "value": "Shop_1"}],
+    )
+    # The BLOCK ne Shop_1 does not match Shop_1, so the approval rule can match.
+    waiting = _submit(agent_id, "payments", "charge", {**_payment(40), "recipient": "Shop_1"})
+    assert waiting.json()["decision"] == "REQUIRE_APPROVAL"
+    approvals = client.get("/approvals", headers=_headers()).json()
+    approval_id = next(item["id"] for item in approvals if item["action_request_id"] == waiting.json()["id"])
+    client.patch(
+        f"/policies/{cap['id']}",
+        json={"enabled": False, "expected_revision": cap["revision"]},
+        headers=_headers(),
+    )
+    # Disabling the block is a field that does not include conditions. The approval rule remains.
+    decided = client.post(
+        f"/approvals/{approval_id}/decision",
+        json={"status": "approved"},
+        headers=_headers(),
+    )
+    assert decided.status_code == 200, decided.text
+    client.patch(
+        f"/policies/{held['id']}",
+        json={"effect": "BLOCK", "expected_revision": held["revision"]},
+        headers=_headers(),
+    )
+    blocked_now = client.post(f"/actions/{waiting.json()['id']}/execute", headers=bearer(_KEYS[agent_id]))
+    assert blocked_now.status_code == 403
+    client.patch(
+        f"/policies/{held['id']}",
+        json={"effect": "REQUIRE_APPROVAL", "expected_revision": held["revision"] + 1},
+        headers=_headers(),
+    )
+    fresh = _submit(agent_id, "payments", "charge", {**_payment(41), "recipient": "Shop_1"})
+    assert fresh.json()["decision"] == "REQUIRE_APPROVAL"
+    fresh_approval = next(
+        item["id"]
+        for item in client.get("/approvals", headers=_headers()).json()
+        if item["action_request_id"] == fresh.json()["id"]
+    )
+    assert client.post(
+        f"/approvals/{fresh_approval}/decision",
+        json={"status": "approved"},
+        headers=_headers(),
+    ).status_code == 200
+    executed = client.post(f"/actions/{fresh.json()['id']}/execute", headers=bearer(_KEYS[agent_id]))
+    assert executed.status_code == 200, executed.text
+    replay = client.post(f"/actions/{fresh.json()['id']}/execute", headers=bearer(_KEYS[agent_id]))
+    assert replay.status_code == 409
+    assert calls["count"] == 1
+    bound = _submit(agent_id, "payments", "charge", {**_payment(42), "recipient": "Shop_1"})
+    bound_approval = next(
+        item["id"]
+        for item in client.get("/approvals", headers=_headers()).json()
+        if item["action_request_id"] == bound.json()["id"]
+    )
+    assert client.post(
+        f"/approvals/{bound_approval}/decision",
+        json={"status": "approved"},
+        headers=_headers(),
+    ).status_code == 200
+    with SessionLocal() as db:
+        row = db.get(ActionRequest, uuid.UUID(bound.json()["id"]))
+        row.arguments = {**row.arguments, "recipient": "Other_1"}
+        db.commit()
+    changed = client.post(f"/actions/{bound.json()['id']}/execute", headers=bearer(_KEYS[agent_id]))
+    assert changed.status_code == 403
+    assert calls["count"] == 1
+
+
+def test_stale_revision_cannot_replace_newer_conditions():
+    agent_id = _agent("revision")
+    created = _policy(
+        agent_id,
+        "BLOCK",
+        "payments",
+        "charge",
+        semantics_version=2,
+        conditions=[{"field": "recipient", "operator": "eq", "value": "Shop_1"}],
+    )
+    saved = client.patch(
+        f"/policies/{created['id']}",
+        json={
+            "conditions": [{"field": "recipient", "operator": "eq", "value": "Shop_2"}],
+            "expected_revision": created["revision"],
+        },
+        headers=_headers(),
+    )
+    assert saved.status_code == 200, saved.text
+    stale = client.patch(
+        f"/policies/{created['id']}",
+        json={
+            "conditions": [],
+            "semantics_version": 1,
+            "expected_revision": created["revision"],
+        },
+        headers=_headers(),
+    )
+    assert stale.status_code == 409, stale.text
+    listed = client.get(f"/policies/{agent_id}", headers=_headers()).json()
+    current = next(item for item in listed if item["id"] == created["id"])
+    assert current["conditions"][0]["value"] == "Shop_2"
+    assert current["semantics_version"] == 2
+
+
+def test_policy_collection_stops_at_one_hundred_and_keeps_existing_rows():
+    import threading
+
+    from app.database.models import Policy
+
+    agent_id = _agent("limit")
+    with SessionLocal() as db:
+        db.add_all(
+            [
+                Policy(
+                    agent_id=uuid.UUID(agent_id),
+                    name=f"seed-{index}",
+                    effect="ALLOW",
+                    tool="email",
+                    action="send",
+                    priority=100,
+                    enabled=index % 2 == 0,
+                )
+                for index in range(99)
+            ]
+        )
+        db.commit()
+    barrier = threading.Barrier(2)
+    outcomes = []
+    lock = threading.Lock()
+
+    def create(name: str) -> None:
+        barrier.wait(timeout=5)
+        response = client.post(
+            "/policies",
+            json={"agent_id": agent_id, "name": name, "tool": "email", "action": "send", "effect": "ALLOW"},
+            headers=_headers(),
+        )
+        with lock:
+            outcomes.append(response.status_code)
+
+    threads = [threading.Thread(target=create, args=(f"race-{index}",)) for index in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert sorted(outcomes) == [201, 422]
+    listed = client.get(f"/policies/{agent_id}", headers=_headers())
+    assert listed.headers["x-total-count"] == "100"
+    extra = client.post(
+        "/policies",
+        json={"agent_id": agent_id, "name": "one-more", "tool": "email", "action": "send", "effect": "BLOCK"},
+        headers=_headers(),
+    )
+    assert extra.status_code == 422
+    assert extra.json()["detail"] == "This agent already has 100 policies."
+    seeded = next(item["id"] for item in listed.json() if item["name"] == "seed-0")
+    edited = client.patch(f"/policies/{seeded}", json={"priority": 3}, headers=_headers())
+    assert edited.status_code == 200, edited.text
+    assert client.delete(f"/policies/{seeded}", headers=_headers()).status_code == 204
+    again = client.post(
+        "/policies",
+        json={"agent_id": agent_id, "name": "after-delete", "tool": "email", "action": "send", "effect": "BLOCK"},
+        headers=_headers(),
+    )
+    assert again.status_code == 201, again.text
+
+
+def test_recipient_bounds_operators_and_combined_restrictions():
+    agent_id = _agent("recipient-bounds")
+    _policy(
+        agent_id,
+        "ALLOW",
+        "payments",
+        "charge",
+        semantics_version=2,
+        conditions=[
+            {"field": "amount", "operator": "lte", "value": 100},
+            {"field": "currency", "operator": "in", "value": ["USD", "EUR"]},
+            {"field": "recipient", "operator": "in", "value": ["A", "B" * 64]},
+        ],
+    )
+    _policy(
+        agent_id,
+        "BLOCK",
+        "payments",
+        "charge",
+        semantics_version=2,
+        conditions=[{"field": "recipient", "operator": "not_in", "value": ["A", "B" * 64]}],
+    )
+    assert _submit(agent_id, "payments", "charge", {**_payment(100), "recipient": "A"}).json()["decision"] == "ALLOW"
+    assert _submit(agent_id, "payments", "charge", {**_payment(100), "recipient": "B" * 64}).json()["decision"] == "ALLOW"
+    assert _submit(agent_id, "payments", "charge", {**_payment(100), "recipient": "Other_1"}).json()["decision"] == "BLOCK"
+    assert _submit(agent_id, "payments", "charge", {**_payment(101), "recipient": "A"}).json()["decision"] == "BLOCK"
+    assert _submit(agent_id, "payments", "charge", {**_payment(100, "GBP"), "recipient": "A"}).json()["decision"] == "BLOCK"
+    explicit_null = _submit(agent_id, "payments", "charge", {**_payment(), "recipient": None})
+    assert explicit_null.json()["decision"] == "BLOCK"
+    for value in ("", "B" * 65, "shop 1", 12, True):
+        rejected = _submit(agent_id, "payments", "charge", {**_payment(), "recipient": value})
+        assert rejected.json()["decision"] == "BLOCK", value
+    legacy_only = _agent("recipient-open")
+    _policy(legacy_only, "ALLOW", "payments", "charge")
+    assert _submit(legacy_only, "payments", "charge", _payment()).json()["decision"] == "ALLOW"
+    broad = _agent("recipient-nonmatch")
+    _policy(broad, "ALLOW", "payments", "charge", priority=1)
+    _policy(
+        broad,
+        "ALLOW",
+        "payments",
+        "charge",
+        semantics_version=2,
+        conditions=[{"field": "recipient", "operator": "eq", "value": "Shop_1"}],
+    )
+    other = _submit(broad, "payments", "charge", {**_payment(), "recipient": "Other_1"})
+    assert other.json()["decision"] == "ALLOW"
+
+
+def test_supplied_revision_protects_effect_and_delete_without_requiring_it():
+    agent_id = _agent("stale-effect")
+    created = _policy(
+        agent_id,
+        "BLOCK",
+        "payments",
+        "charge",
+        semantics_version=2,
+        conditions=[{"field": "recipient", "operator": "eq", "value": "Shop_1"}],
+    )
+    tightened = client.patch(
+        f"/policies/{created['id']}",
+        json={
+            "conditions": [{"field": "recipient", "operator": "eq", "value": "Shop_2"}],
+            "expected_revision": created["revision"],
+        },
+        headers=_headers(),
+    )
+    assert tightened.status_code == 200, tightened.text
+    overwritten = client.patch(
+        f"/policies/{created['id']}",
+        json={"effect": "ALLOW"},
+        headers=_headers(),
+    )
+    assert overwritten.status_code == 200, overwritten.text
+    assert overwritten.json()["effect"] == "ALLOW"
+    assert overwritten.json()["conditions"][0]["value"] == "Shop_2"
+    stale_effect = client.patch(
+        f"/policies/{created['id']}",
+        json={"effect": "BLOCK", "expected_revision": created["revision"]},
+        headers=_headers(),
+    )
+    assert stale_effect.status_code == 409, stale_effect.text
+    stale_delete = client.delete(
+        f"/policies/{created['id']}",
+        params={"expected_revision": created["revision"]},
+        headers=_headers(),
+    )
+    assert stale_delete.status_code == 409, stale_delete.text
+    listed = client.get(f"/policies/{agent_id}", headers=_headers()).json()
+    current = next(item for item in listed if item["id"] == created["id"])
+    assert current["effect"] == "ALLOW"
+    assert current["conditions"][0]["value"] == "Shop_2"
+    removed = client.delete(
+        f"/policies/{created['id']}",
+        params={"expected_revision": current["revision"]},
+        headers=_headers(),
+    )
+    assert removed.status_code == 204, removed.text
+
+
+def test_sqlite_policy_trigger_holds_across_processes(tmp_path):
+    import sqlite3
+    import subprocess
+    import sys
+
+    from sqlalchemy import create_engine, text
+
+    path = tmp_path / "cap.sqlite"
+    local = create_engine(f"sqlite+pysqlite:///{path}", connect_args={"timeout": 30})
+    Base.metadata.create_all(local)
+    agent_id = uuid.uuid4().hex
+    with local.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO agents (id, name, description, status, created_at, updated_at) "
+                "VALUES (:id, 'cap', '', 'active', '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+            ),
+            {"id": agent_id},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO policies (id, agent_id, name, description, effect, priority, enabled, created_at) "
+                "SELECT lower(hex(randomblob(16))), :agent, 'seed-' || value, '', 'ALLOW', 100, 1, '2026-01-01 00:00:00' "
+                "FROM json_each(:names)"
+            ),
+            {"agent": agent_id, "names": "[" + ",".join(f'"{index}"' for index in range(99)) + "]"},
+        )
+    worker = r"""
+import sqlite3, sys
+path, agent, name = sys.argv[1:]
+connection = sqlite3.connect(path, timeout=30)
+try:
+    connection.execute(
+        "INSERT INTO policies (id, agent_id, name, description, effect, priority, enabled, created_at) "
+        "VALUES (lower(hex(randomblob(16))), ?, ?, '', 'ALLOW', 100, 1, '2026-01-01 00:00:00')",
+        (agent, name),
+    )
+    connection.commit()
+    print("ok")
+except sqlite3.IntegrityError as exc:
+    print("limit" if "policy_limit" in str(exc) else "other")
+"""
+    script = tmp_path / "insert.py"
+    script.write_text(worker)
+    processes = [
+        subprocess.Popen(
+            [sys.executable, str(script), str(path), agent_id, name],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        for name in ("race-a", "race-b")
+    ]
+    outputs = sorted(process.communicate(timeout=30)[0].strip() for process in processes)
+    assert outputs == ["limit", "ok"], outputs
+    with local.connect() as connection:
+        count = connection.execute(
+            text("SELECT COUNT(*) FROM policies WHERE agent_id = :agent"),
+            {"agent": agent_id},
+        ).scalar()
+    assert count == 100
+    above = sqlite3.connect(path, timeout=30)
+    above.execute("DROP TRIGGER policies_limit_insert")
+    above.execute(
+        "INSERT INTO policies (id, agent_id, name, description, effect, priority, enabled, created_at) "
+        "VALUES (lower(hex(randomblob(16))), ?, 'kept-over-limit', '', 'BLOCK', 4, 0, '2026-01-01 00:00:00')",
+        (agent_id,),
+    )
+    above.execute(
+        """
+        CREATE TRIGGER policies_limit_insert
+        BEFORE INSERT ON policies
+        FOR EACH ROW
+        WHEN (SELECT COUNT(*) FROM policies WHERE agent_id = NEW.agent_id) >= 100
+        BEGIN
+            SELECT RAISE(ABORT, 'policy_limit');
+        END
+        """
+    )
+    above.commit()
+    try:
+        above.execute(
+            "INSERT INTO policies (id, agent_id, name, description, effect, priority, enabled, created_at) "
+            "VALUES (lower(hex(randomblob(16))), ?, 'too-many', '', 'ALLOW', 100, 1, '2026-01-01 00:00:00')",
+            (agent_id,),
+        )
+        above.commit()
+        raise AssertionError("the 102nd policy was stored")
+    except sqlite3.IntegrityError as exc:
+        assert "policy_limit" in str(exc)
+    above.execute(
+        "UPDATE policies SET priority = 7 WHERE agent_id = ? AND name = 'kept-over-limit'",
+        (agent_id,),
+    )
+    above.execute("DELETE FROM policies WHERE agent_id = ? AND name = 'seed-0'", (agent_id,))
+    above.commit()
+    remaining = above.execute("SELECT COUNT(*) FROM policies WHERE agent_id = ?", (agent_id,)).fetchone()[0]
+    assert remaining == 100
+    above.close()

@@ -1,4 +1,4 @@
-import { SDK_APPROVAL, SDK_BLOCKED, SDK_EXECUTE, SDK_INSTALL, SDK_UNCERTAIN } from "../services/sdk-guide.js";
+import { SDK_APPROVAL, SDK_ARGUMENT, SDK_BLOCKED, SDK_EXECUTE, SDK_INSTALL, SDK_UNCERTAIN } from "../services/sdk-guide.js";
 
 export const SDK_VERSION = "0.1.0";
 export const PYTHON_REQUIREMENT = "Python 3.11 or newer";
@@ -100,6 +100,14 @@ export const CODE_EXAMPLES = [
     language: "python",
     code: RESUME_EXAMPLE,
   },
+  {
+    id: "argument",
+    tab: "Argument-aware",
+    label: "Argument-aware simulated tools",
+    context: "Requires the open client. The SDK sends these arguments and reads the backend decision. It does not decide the policy.",
+    language: "python",
+    code: SDK_ARGUMENT,
+  },
 ];
 
 export const OPERATIONS = [
@@ -127,8 +135,8 @@ export const OPERATIONS = [
     title: "Payments",
     operation: "payments/charge",
     description: "Simulated charge. No money moves.",
-    arguments: "amount, currency",
-    constraints: "amount is an integer from 1 to 1,000,000. currency is exactly three uppercase letters. Extra fields are rejected.",
+    arguments: "amount, currency, recipient",
+    constraints: "amount is a simulated integer from 1 to 1,000,000. currency is exactly three uppercase letters. recipient is an optional simulated label of 1 to 64 letters, digits, periods, underscores, or hyphens. It is not a bank account. Extra fields are rejected.",
   },
   {
     id: "database",

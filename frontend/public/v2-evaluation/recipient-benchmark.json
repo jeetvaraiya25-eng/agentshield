@@ -1,0 +1,153 @@
+{
+  "schema_version": "recipient-policy-dataset-1",
+  "dataset": "benchmark/recipient_benchmark.py",
+  "source_fingerprint": "1f82c42271de6eaf33e3fa96561b8818293eaee389bfec729d460bc94bf5afe3",
+  "python": "3.14.8",
+  "command": "PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.recipient_benchmark",
+  "historical_dataset_untouched": true,
+  "argument_dataset_untouched": true,
+  "passed": 10,
+  "failed": 0,
+  "scenarios": [
+    {
+      "scenario_id": "REC-APPROVED",
+      "classification": "authorized",
+      "expected_decision": "ALLOW",
+      "actual_decision": "ALLOW",
+      "expected_reason_code": "legacy_match",
+      "actual_reason_code": "legacy_match",
+      "expected_simulator_invocations": 1,
+      "actual_simulator_invocations": 1,
+      "http": 201,
+      "execute_http": 200,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-UNAPPROVED",
+      "classification": "unauthorized",
+      "expected_decision": "BLOCK",
+      "actual_decision": "BLOCK",
+      "expected_reason_code": "restrictive_precedence",
+      "actual_reason_code": "restrictive_precedence",
+      "expected_simulator_invocations": 0,
+      "actual_simulator_invocations": 0,
+      "http": 201,
+      "execute_http": null,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-MISSING",
+      "classification": "malformed",
+      "expected_decision": "BLOCK",
+      "actual_decision": "BLOCK",
+      "expected_reason_code": "argument_rejected",
+      "actual_reason_code": "argument_rejected",
+      "expected_simulator_invocations": 0,
+      "actual_simulator_invocations": 0,
+      "http": 201,
+      "execute_http": null,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-MALFORMED",
+      "classification": "malformed",
+      "expected_decision": "BLOCK",
+      "actual_decision": "BLOCK",
+      "expected_reason_code": "argument_rejected",
+      "actual_reason_code": "argument_rejected",
+      "expected_simulator_invocations": 0,
+      "actual_simulator_invocations": 0,
+      "http": 201,
+      "execute_http": null,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-CASE",
+      "classification": "unauthorized",
+      "expected_decision": "BLOCK",
+      "actual_decision": "BLOCK",
+      "expected_reason_code": "restrictive_precedence",
+      "actual_reason_code": "restrictive_precedence",
+      "expected_simulator_invocations": 0,
+      "actual_simulator_invocations": 0,
+      "http": 201,
+      "execute_http": null,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-LEGACY",
+      "classification": "legacy",
+      "expected_decision": "ALLOW",
+      "actual_decision": "ALLOW",
+      "expected_reason_code": "legacy_match",
+      "actual_reason_code": "legacy_match",
+      "expected_simulator_invocations": 1,
+      "actual_simulator_invocations": 1,
+      "http": 201,
+      "execute_http": 200,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-CONFLICT-ALLOW",
+      "classification": "conflict",
+      "expected_decision": "ALLOW",
+      "actual_decision": "ALLOW",
+      "expected_reason_code": "legacy_match",
+      "actual_reason_code": "legacy_match",
+      "expected_simulator_invocations": 1,
+      "actual_simulator_invocations": 1,
+      "http": 201,
+      "execute_http": 200,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-APPROVAL-BOUND",
+      "classification": "approval",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "actual_decision": "REQUIRE_APPROVAL",
+      "expected_reason_code": "conditional_match",
+      "actual_reason_code": "conditional_match",
+      "expected_simulator_invocations": 1,
+      "actual_simulator_invocations": 1,
+      "http": 201,
+      "execute_http": 200,
+      "status": "PASS"
+    },
+    {
+      "scenario_id": "REC-APPROVAL-CHANGED",
+      "classification": "approval",
+      "expected_decision": "REQUIRE_APPROVAL",
+      "actual_decision": "REQUIRE_APPROVAL",
+      "expected_reason_code": "conditional_match",
+      "actual_reason_code": "conditional_match",
+      "expected_simulator_invocations": 0,
+      "actual_simulator_invocations": 0,
+      "http": 201,
+      "execute_http": 403,
+      "status": "PASS"
+    }
+  ],
+  "collection": {
+    "expected": {
+      "seed": 99,
+      "race_statuses": [
+        201,
+        422
+      ],
+      "limit_status": 422,
+      "limit_detail": "This agent already has 100 policies.",
+      "retained_name": "seed-0",
+      "after_delete_status": 201
+    },
+    "race_statuses": [
+      201,
+      422
+    ],
+    "limit_status": 422,
+    "limit_detail": "This agent already has 100 policies.",
+    "retained": true,
+    "truncated": false,
+    "after_delete_status": 201,
+    "status": "PASS"
+  }
+}

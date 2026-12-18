@@ -3,6 +3,27 @@ const ACTION_STATUSES = new Set(["allowed", "blocked", "pending_approval", "appr
 const APPROVAL_STATUSES = new Set(["pending", "approved", "rejected"]);
 const EXECUTION_STATUSES = new Set(["not_started", "executing", "succeeded", "failed", "prevented", "unknown"]);
 
+const ARGUMENT_LABELS = {
+  amount: "Simulated amount",
+  currency: "Currency code",
+  recipient: "Recipient label",
+  to: "Email recipient",
+  subject: "Subject",
+  body: "Body",
+  path: "Simulated path",
+  table: "Table",
+  limit: "Row limit",
+};
+
+export function argumentRows(values) {
+  if (!values || typeof values !== "object" || Array.isArray(values)) return [];
+  return Object.entries(values).map(([key, value]) => ({
+    key,
+    label: ARGUMENT_LABELS[key] || key,
+    value: value == null || value === "" ? "Not stored" : String(value),
+  }));
+}
+
 export function humanize(value) {
   if (!value) return "";
   return String(value)

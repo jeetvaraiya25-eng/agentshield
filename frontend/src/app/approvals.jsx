@@ -3,7 +3,7 @@ import { Button, EmptyState, ErrorState, formatDate, getErrorMessage, LoadingSta
 import { approvalPresentation, decisionSubmissionAllowed, resolveApprovalIdentities, validateApprovalList } from "../services/approvals.js";
 import { api } from "../services/api.js";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
-import { actionStateView, executionCopy, humanize, safeJson } from "../services/records.js";
+import { actionStateView, argumentRows, executionCopy, humanize, safeJson } from "../services/records.js";
 import { usePagedList } from "./paging.jsx";
 
 const FILTERS = [
@@ -71,7 +71,7 @@ export function ApprovalsPage({ revision = 0, onOpenAction }) {
     } catch (requestError) {
       if (requestError?.status === 409) remote.refresh();
       setError(requestError?.status === 409
-        ? `${getErrorMessage(requestError)} The current record was refreshed. It was not submitted again.`
+        ? `${getErrorMessage(requestError)} The approval was not recorded as approved. The current record was refreshed and was not submitted again.`
         : getErrorMessage(requestError));
     } finally {
       deciding.current = false;
@@ -158,8 +158,13 @@ function ApprovalCard({ approval, busy, onDecide, onOpenAction, onRetry }) {
           </small>
         )}
         <small>Opened {formatDate(approval.created_at)}{approval.comment ? `. Comment ${approval.comment}` : ""}</small>
-        {approval.action?.resource && <small>Resource {approval.action.resource}</small>}
-        {approval.action && <pre className="safe-block">{safeJson(approval.action.arguments)}</pre>}
+        {approval.action?.resource && <small>Resource {approval.action.resource}. Resource is not an authorization input.</small>}
+        {approval.action && argumentRows(approval.action.arguments).length > 0 && (
+          <dl className="argument-list">
+            {argumentRows(approval.action.arguments).map((row) => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+          </dl>
+        )}
+        <small>Approval applies only to this stored request, including these arguments.</small>
         {state?.decision === "REQUIRE_APPROVAL" && <small>Approving this request does not execute it.</small>}
       </div>
       <div className="request-actions">

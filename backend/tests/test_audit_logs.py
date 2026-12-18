@@ -47,6 +47,7 @@ PUBLIC_KEYS = {
     "resource_present",
     "execution_status",
     "reason_code",
+    "policy_reason_code",
     "human_decision",
     "request_hash_bound",
 }

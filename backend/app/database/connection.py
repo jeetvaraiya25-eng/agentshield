@@ -124,10 +124,26 @@ def _on_postgres_checkout(dbapi_connection, _connection_record, _connection_prox
         raise DisconnectionError("postgres_session_timeout_rejected") from None
 
 
+def _on_sqlite_connect(dbapi_connection, _connection_record) -> None:
+    """Install the policy cap once the policies table exists."""
+    from app.security.policy_limit import SQLITE_POLICY_LIMIT_TRIGGER
+
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'policies'")
+        if cursor.fetchone() is None:
+            return
+        cursor.execute(SQLITE_POLICY_LIMIT_TRIGGER)
+    finally:
+        cursor.close()
+
+
 def engine_for_url(url: str) -> Engine:
     """Build an engine without connecting. PostgreSQL gets the configured pool."""
     if url.startswith("sqlite"):
-        return create_engine(url, pool_pre_ping=True)
+        engine = create_engine(url, pool_pre_ping=True, connect_args={"timeout": 30})
+        event.listen(engine, "connect", _on_sqlite_connect)
+        return engine
     engine = create_engine(
         url,
         pool_pre_ping=True,

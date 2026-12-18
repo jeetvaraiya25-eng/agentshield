@@ -24,7 +24,7 @@ test("SDK documentation matches the repository package and does not call the net
   assert.match(METHODS.find((row) => row[0] === "resume()")[1], /never submits or executes/);
   assert.match(METHODS.find((row) => row[0] === "run()")[1], /poll status/);
   assert.match(METHODS.find((row) => row[0] === "run()")[1], /does not approve/);
-  assert.deepEqual(CODE_EXAMPLES.map((item) => item.tab), ["Initialize", "Submit & status", "Execute", "Blocked action", "Human approval", "Uncertain outcome", "Resume"]);
+  assert.deepEqual(CODE_EXAMPLES.map((item) => item.tab), ["Initialize", "Submit & status", "Execute", "Blocked action", "Human approval", "Uncertain outcome", "Resume", "Argument-aware"]);
   assert.equal(page.includes("fetch("), false);
   assert.equal(page.includes("services/api"), false);
   assert.equal(page.includes("Run code"), false);

@@ -45,7 +45,7 @@ def cases() -> list[dict]:
 
 
 def source_fingerprint() -> str:
-    """Fingerprint of the declared cases, including the expected decisions."""
+    """Hash of the declared cases and expected outcomes. This is not an application fingerprint."""
     payload = json.dumps(cases(), sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(payload).hexdigest()
 
@@ -235,6 +235,7 @@ def run(output_dir: Path) -> dict:
         "schema_version": SCHEMA,
         "dataset": "benchmark/argument_benchmark.py",
         "source_fingerprint": source_fingerprint(),
+        "fingerprint_scope": "declared-dataset",
         "python": platform.python_version(),
         "command": COMMAND,
         "historical_dataset_untouched": True,

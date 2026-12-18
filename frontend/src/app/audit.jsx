@@ -3,6 +3,7 @@ import { Button, EmptyState, ErrorState, formatDate, Icon, LoadingState, OptionM
 import { api } from "../services/api.js";
 import { PAGE_SIZE, pageSummary } from "../services/pagination.js";
 import { humanize } from "../services/records.js";
+import { policyReasonLabel } from "../services/policy-conditions.js";
 import { usePagedList } from "./paging.jsx";
 
 const DECISIONS = [
@@ -75,7 +76,7 @@ export function AuditPage({ revision = 0, onOpenAction }) {
             {logs.items.length ? (
               <div className="table-scroll">
                 <table className="activity-table">
-                  <thead><tr><th>Time</th><th>Agent</th><th>Event</th><th>Decision</th><th>Tool</th><th>Action</th><th></th></tr></thead>
+                  <thead><tr><th>Time</th><th>Agent</th><th>Event</th><th>Decision</th><th>Authorization</th><th>Tool</th><th>Action</th><th></th></tr></thead>
                   <tbody>
                     {logs.items.map((item) => (
                       <tr key={item.id}>
@@ -83,6 +84,7 @@ export function AuditPage({ revision = 0, onOpenAction }) {
                         <td>{names.get(item.agent_id) || item.agent_id}</td>
                         <td>{humanize(item.event_type)}</td>
                         <td>{item.decision ? humanize(item.decision) : "None"}</td>
+                        <td>{item.event_type === "action_decided" ? policyReasonLabel(item.policy_reason_code) : "—"}</td>
                         <td>{item.tool}</td>
                         <td>{item.action}</td>
                         <td>{item.action_request_id && <Button onClick={() => onOpenAction(item.action_request_id)} size="sm" type="button" variant="secondary">Action</Button>}</td>

@@ -52,7 +52,7 @@ Each condition is `{"field", "operator", "value"}`. All conditions in one policy
 - `email_domain` with `{"domain": "example.com", "include_subdomains": false}`
 - `path_prefix` with a canonical path such as `reports` or `secrets/keys`
 
-`amount` is the simulator integer from 1 to 1000000. It is not a major-unit or minor-unit currency amount. The payment simulator has no recipient field. Recipient authorization is not implemented. Do not add a recipient control, and do not tell the user that a payee was checked.
+`amount` is the simulator integer from 1 to 1000000. It is not a major-unit or minor-unit currency amount. `recipient` is an optional simulated application label of 1 to 64 ASCII letters, digits, periods, underscores, or hyphens. Comparison is case-sensitive and does not trim. It is not a bank account and the simulator does not verify a beneficiary. A request that omits it stays valid when no recipient condition applies. A recipient condition that cannot see the field fails closed. An invalid recipient is rejected.
 
 An email local part is compared exactly, including case. The domain operator lowercases ASCII labels and matches whole labels. `example.com` does not match `example.com.evil` or `notexample.com`. Subdomains match only when `include_subdomains` is true. A non-ASCII address is rejected for comparison. Do not convert it to punycode in the form.
 
@@ -64,7 +64,7 @@ A version 2 `BLOCK` or `REQUIRE_APPROVAL` that matches is not overridden by a br
 
 ## Decisions the screen should show
 
-The action response is unchanged: `decision` is `ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`. The stored audit detail adds `policy_reason_code`. The public audit projection does not currently copy that field. Reason codes:
+The action response is unchanged: `decision` is `ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`. The public audit projection copies `policy_reason_code` only when it is one of the six codes below. A historical row without the field stays null. Do not invent a reason for that row. Reason codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -79,8 +79,8 @@ Approving a request returns HTTP 409 with `The current policy blocks this reques
 
 ## Migration and rollback
 
-The screen does not migrate the database. Operators stop every build from before conditional policies, apply `0005_policy_conditions.sql`, then start only the new build. The old build ignores conditions. A version 2 allow would become an unconditional tool allow. Do not offer a rollback button that starts that build or drops the columns. The downgrade script already refuses while any conditional policy exists. Column removal is not enough to make the old build safe.
+The screen does not migrate the database. Operators stop every build from before conditional policies, apply `0005_policy_conditions.sql`, then `0006_policy_limit.sql`, then start only the new build. The old build ignores conditions. A version 2 allow would become an unconditional tool allow. Do not offer a rollback button that starts that build or drops the columns. The downgrade script already refuses while any conditional policy exists. Column removal is not enough to make the old build safe. `0006` rejects a 101st policy for an agent. Dropping that trigger and starting a build that inserts without the same check is not a safe rollback.
 
 ## What Phase 7 should not do
 
-Do not send Python, SQL, regular expressions, or a model prompt as a condition. Do not treat a legacy allow or a nonmatching conditional allow as an argument cap. Do not display argument values from the audit log; the decision log stores names and reason codes, not a copy of the message body. Do not claim a payment recipient was authorized.
+Do not send Python, SQL, regular expressions, or a model prompt as a condition. Do not treat a legacy allow or a nonmatching conditional allow as an argument cap. Do not display argument values from the audit log; the decision log stores names and reason codes, not a copy of the message body. A recipient condition authorizes a simulated label only. It does not authorize a bank beneficiary. `PolicyRead.revision` is returned. Send it as `expected_revision` when a patch changes `conditions` or `semantics_version`. A mismatch is HTTP 409. Do not retry that patch.

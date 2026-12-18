@@ -1,0 +1,45 @@
+{
+  "separation": "This section is the current AgentShield V2 controlled evaluation. It is separate from the original 100-scenario hackathon evidence above and from the historical unexplained payment failures. The runs are not merged.",
+  "sections": [
+    {
+      "title": "Argument-aware security benchmark",
+      "summary": "Rerun during Phase 7 from benchmark/argument_benchmark.py. The dataset fingerprint hashes the declared cases and expected outcomes. It does not identify the application source. It matches the Phase 6.1 controlled run. Expected decisions were not edited. Python 3.14.8.",
+      "rows": [
+        { "label": "Passed", "value": "23" },
+        { "label": "Failed", "value": "0" },
+        { "label": "Dataset fingerprint", "value": "5e455a8014d0faabd42954d93cc400c079ec9c7f8f2b5889a380daeed86e3c63" }
+      ]
+    },
+    {
+      "title": "Recipient and policy-collection extension",
+      "summary": "A separate schema, recipient-policy-dataset-1. Nine recipient scenarios plus one collection observation. The dataset fingerprint hashes those declared expectations, not the application source. Recipient values are simulated labels. The collection check kept every seeded policy and rejected the 101st create.",
+      "rows": [
+        { "label": "Passed", "value": "10" },
+        { "label": "Failed", "value": "0" },
+        { "label": "Dataset fingerprint", "value": "1f82c42271de6eaf33e3fa96561b8818293eaee389bfec729d460bc94bf5afe3" }
+      ]
+    },
+    {
+      "title": "Authentication and PostgreSQL",
+      "summary": "Disposable PostgreSQL on 127.0.0.1:5433. This is not a production measurement. The original 60-trial evidence file was not rewritten. Conditional policy tests in the PostgreSQL integration file passed in the same disposable cluster.",
+      "rows": [
+        { "label": "Production Supabase", "value": "Not contacted" },
+        { "label": "Concurrency run", "value": "0d67edab-1289-4a77-a1b8-d1a636201753" },
+        { "label": "Concurrency trials", "value": "60 passed, 0 failed" },
+        { "label": "Duplicate execution trials", "value": "0" },
+        { "label": "Unauthorized simulator calls", "value": "0" }
+      ]
+    }
+  ],
+  "limitations": [
+    "A version 2 Allow that does not match does not narrow a broader legacy Allow.",
+    "Execution revalidation is not atomic with the simulator.",
+    "Recipient values are simulated labels, not verified banking beneficiaries.",
+    "Path checks are lexical. They are not a filesystem sandbox.",
+    "Historical actions decided before reason codes were stored have no authorization reason.",
+    "The policy cap rejects another create. It does not delete or skip an existing policy.",
+    "The historical approved-payment failures remain unexplained. Later passing runs do not identify their cause.",
+    "Login admission counters live in one backend process. They do not stop a lockout spread across more than one worker."
+  ],
+  "verification": "Sanitized observations, the reproduction command, and the source fingerprints are in /v2-evaluation/. They are not part of the original evidence/ downloads. SHA-256 argument-benchmark.json 5cee7c3b414c4c5bbe9246a9d0439e105be3883d10913f29ce3c821e84a21bda. SHA-256 recipient-benchmark.json 88cf9337697ac01119a1a0cdcbd1643b43dfd9dd0fe4876d34c2587e1824af18."
+}

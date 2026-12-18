@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
@@ -69,6 +69,17 @@ class Policy(Base):
 
     __table_args__ = (Index("ix_policies_agent_order", "agent_id", "priority", "created_at", "id"),)
     __mapper_args__ = {"version_id_col": revision}
+
+
+@event.listens_for(Policy.__table__, "after_create")
+def _install_sqlite_policy_limit(target, connection, **_kwargs) -> None:
+    """Create the SQLite cap when the table is created. PostgreSQL uses migration 0006."""
+    del target
+    if connection.dialect.name != "sqlite":
+        return
+    from app.security.policy_limit import install_sqlite_policy_limit
+
+    install_sqlite_policy_limit(connection)
 
 
 class ActionRequest(Base):

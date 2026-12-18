@@ -40,6 +40,7 @@ class AuditEventRead(BaseModel):
     resource_present: bool
     execution_status: str | None
     reason_code: str | None
+    policy_reason_code: str | None = None
     human_decision: str | None
     request_hash_bound: bool | None
 

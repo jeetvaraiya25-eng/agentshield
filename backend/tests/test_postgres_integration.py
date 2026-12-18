@@ -1178,3 +1178,177 @@ def test_conditional_block_execution_does_not_invoke_the_simulator(monkeypatch):
     outcomes = _race_execution(submitted.json()["id"], created["id"], created["api_key"])
     assert sorted(outcomes) == [403, 409]
     assert calls == []
+
+
+def test_postgres_policy_creation_stops_at_one_hundred():
+    from app.database.models import Policy
+
+    owner = TestClient(app)
+    account = _register(owner, "Policy Limit")
+    created = _create_agent(owner, account, "policy-limit")
+    agent_id = created["id"]
+    assert SessionLocal is not None
+    with SessionLocal() as db:
+        db.add_all(
+            [
+                Policy(
+                    agent_id=uuid.UUID(agent_id),
+                    name=f"seed-{index}",
+                    effect="ALLOW",
+                    tool="email",
+                    action="send",
+                    priority=100,
+                )
+                for index in range(99)
+            ]
+        )
+        db.commit()
+    barrier = threading.Barrier(2)
+    outcomes: list[int] = []
+    lock = threading.Lock()
+
+    def create(name: str) -> None:
+        barrier.wait(timeout=5)
+        response = owner.post(
+            "/policies",
+            json={"agent_id": agent_id, "name": name, "tool": "email", "action": "send", "effect": "ALLOW"},
+            headers=csrf_headers(account["csrf_token"]),
+        )
+        with lock:
+            outcomes.append(response.status_code)
+
+    threads = [threading.Thread(target=create, args=(f"race-{index}",)) for index in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert sorted(outcomes) == [201, 422]
+
+
+def test_postgres_trigger_blocks_another_connection_and_rolls_back():
+    from sqlalchemy.exc import DBAPIError, IntegrityError
+
+    owner = TestClient(app)
+    account = _register(owner, "Trigger Probe")
+    created = _create_agent(owner, account, "trigger-probe")
+    agent_id = created["id"]
+    with SessionLocal() as db:
+        db.add_all(
+            [
+                Policy(
+                    agent_id=uuid.UUID(agent_id),
+                    name=f"seed-{index}",
+                    effect="ALLOW",
+                    tool="email",
+                    action="send",
+                    priority=100,
+                    enabled=index % 2 == 0,
+                )
+                for index in range(100)
+            ]
+        )
+        db.commit()
+    assert engine is not None
+    with engine.connect() as connection:
+        security = connection.execute(
+            text("SELECT prosecdef FROM pg_proc WHERE proname = 'agentshield_reject_policy_overflow'")
+        ).scalar()
+        assert security is False
+        row_security = connection.execute(
+            text("SELECT relrowsecurity FROM pg_class WHERE relname = 'policies'")
+        ).scalar()
+        connection.commit()
+        try:
+            with connection.begin():
+                connection.execute(
+                    text(
+                        "INSERT INTO policies (id, agent_id, name, description, effect, priority, enabled, created_at) "
+                        "VALUES (gen_random_uuid(), :agent, 'direct', '', 'ALLOW', 100, true, now())"
+                    ),
+                    {"agent": agent_id},
+                )
+            raise AssertionError("a direct insert passed the trigger")
+        except (IntegrityError, DBAPIError) as exc:
+            assert "policy_limit" in str(exc)
+        if not row_security:
+            connection.execute(text("DROP ROLE IF EXISTS agentshield_cap_probe"))
+            connection.execute(text("CREATE ROLE agentshield_cap_probe NOLOGIN NOSUPERUSER NOBYPASSRLS"))
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.agents, public.policies "
+                    "TO agentshield_cap_probe"
+                )
+            )
+            connection.execute(text("GRANT agentshield_cap_probe TO CURRENT_USER"))
+            connection.commit()
+            try:
+                nested = connection.begin()
+                connection.execute(text("SET LOCAL ROLE agentshield_cap_probe"))
+                try:
+                    connection.execute(
+                        text(
+                            "INSERT INTO policies (id, agent_id, name, description, effect, priority, enabled, created_at) "
+                            "VALUES (gen_random_uuid(), :agent, 'probe', '', 'ALLOW', 100, true, now())"
+                        ),
+                        {"agent": agent_id},
+                    )
+                    nested.commit()
+                    raise AssertionError("the runtime-like role passed the trigger")
+                except (IntegrityError, DBAPIError) as exc:
+                    nested.rollback()
+                    assert "policy_limit" in str(exc)
+            finally:
+                connection.execute(text("DROP OWNED BY agentshield_cap_probe"))
+                connection.execute(text("DROP ROLE agentshield_cap_probe"))
+                connection.commit()
+        transaction = connection.begin()
+        connection.execute(text("DROP TRIGGER policies_limit_insert ON policies"))
+        try:
+            connection.execute(text("SELECT 1/0"))
+            raise AssertionError("the failure statement succeeded")
+        except DBAPIError:
+            transaction.rollback()
+        present = connection.execute(
+            text("SELECT count(*) FROM pg_trigger WHERE tgname = 'policies_limit_insert'")
+        ).scalar()
+        assert present == 1
+        connection.execute(text("ALTER TABLE policies DISABLE TRIGGER policies_limit_insert"))
+        connection.commit()
+    try:
+        with SessionLocal() as db:
+            db.add(
+                Policy(
+                    agent_id=uuid.UUID(agent_id),
+                    name="kept-over-limit",
+                    effect="BLOCK",
+                    tool="email",
+                    action="send",
+                    priority=0,
+                    enabled=False,
+                )
+            )
+            db.commit()
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE policies ENABLE TRIGGER policies_limit_insert"))
+    listed = owner.get(f"/policies/{agent_id}", headers=csrf_headers(account["csrf_token"]))
+    assert listed.headers["x-total-count"] == "101"
+    extra = owner.post(
+        "/policies",
+        json={"agent_id": agent_id, "name": "one-more", "tool": "email", "action": "send", "effect": "ALLOW"},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert extra.status_code == 422
+    assert extra.json()["detail"] == "This agent already has 100 policies."
+    kept = next(item for item in listed.json() if item["name"] == "kept-over-limit")
+    edited = owner.patch(
+        f"/policies/{kept['id']}",
+        json={"priority": 7, "expected_revision": kept["revision"]},
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert edited.status_code == 200, edited.text
+    assert owner.delete(
+        f"/policies/{kept['id']}",
+        params={"expected_revision": edited.json()["revision"]},
+        headers=csrf_headers(account["csrf_token"]),
+    ).status_code == 204

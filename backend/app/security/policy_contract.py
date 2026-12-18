@@ -13,6 +13,7 @@ from __future__ import annotations
 
 MAX_CONDITIONS = 8
 MAX_MEMBERS = 16
+MAX_POLICIES = 100
 MAX_TEXT = 254
 SEMANTICS_LEGACY = 1
 SEMANTICS_CONDITIONAL = 2
@@ -25,6 +26,7 @@ CONTRACTS: dict[tuple[str, str], dict[str, dict[str, frozenset[str]]]] = {
     ("payments", "charge"): {
         "amount": {"type": "integer", "operators": _INTEGER_OPERATORS},
         "currency": {"type": "currency", "operators": _MEMBER_OPERATORS},
+        "recipient": {"type": "recipient", "operators": _MEMBER_OPERATORS},
     },
     ("email", "send"): {
         "to": {"type": "email", "operators": _MEMBER_OPERATORS | {"email_domain"}},
@@ -168,6 +170,11 @@ def _normalize_scalar(kind: str, value: object):
         if table is None:
             raise PolicyDefinitionError("A table condition rejected this value.")
         return table
+    if kind == "recipient":
+        recipient = _recipient(value)
+        if recipient is None:
+            raise PolicyDefinitionError("A recipient condition rejected this value.")
+        return recipient
     raise PolicyDefinitionError("The condition field is not supported for this tool.")
 
 
@@ -233,6 +240,8 @@ def _present(kind: str, value: object):
         return canonicalize_path(value)
     if kind == "table":
         return _table(value)
+    if kind == "recipient":
+        return _recipient(value)
     return None
 
 
@@ -330,6 +339,15 @@ def _currency(value: object) -> str | None:
 
 def _table(value: object) -> str | None:
     if type(value) is not str or value not in _TABLES:
+        return None
+    return value
+
+
+def _recipient(value: object) -> str | None:
+    """A simulated payment label. Comparison keeps case and does not trim."""
+    if type(value) is not str or not 1 <= len(value) <= 64:
+        return None
+    if any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-" for character in value):
         return None
     return value
 

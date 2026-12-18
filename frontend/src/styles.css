@@ -604,6 +604,14 @@ body[data-theme="dark"] .auth-logo .brand-logo-name { color: #e7eef3; }
 .settings-page .settings-panel { display: grid; gap: 14px; padding: 0 0 22px; }
 .settings-page .settings-panel > :not(.panel-heading) { margin-right: var(--settings-pad); margin-left: var(--settings-pad); }
 .settings-note { margin: -1px 0 11px; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+.condition-card { display: grid; gap: 10px; margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); }
+.condition-summary { max-width: 28rem; white-space: normal; overflow-wrap: anywhere; color: var(--text-muted); font-size: 13px; }
+.policy-usage { margin: 0 0 12px; color: var(--text-muted); }
+.argument-list { display: grid; gap: 6px; margin: 8px 0; }
+.argument-list div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 8px; }
+.argument-list dt { color: var(--text-muted); }
+.argument-list dd { margin: 0; overflow-wrap: anywhere; }
 .settings-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .theme-card { display: grid; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-soft); color: var(--text); text-align: left; }
 .theme-card.is-selected { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: color-mix(in srgb, var(--blue-soft) 55%, var(--surface)); }
