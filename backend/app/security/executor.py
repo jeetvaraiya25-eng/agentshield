@@ -121,6 +121,13 @@ def execute_action(db: Session, action_id: UUID, agent_id: UUID, key_id: str, se
 
     _claim(db, action)
     _recheck_or_prevent(db, action, key_id, secret, agent_id)
+    try:
+        _release_before_simulator(db)
+    except HTTPException:
+        raise
+    except SQLAlchemyError:
+        _abandon_failed_transaction(db)
+        raise _database_unavailable()
     return _run_simulator(db, action)
 
 
@@ -318,12 +325,32 @@ def _recheck_or_prevent(db: Session, action: ActionRequest, key_id: str, secret:
         raise _database_unavailable()
 
 
+def _release_before_simulator(db: Session) -> None:
+    """Close the post-claim read transaction before any simulator call.
+
+    A database error here keeps the committed claim in executing. The simulator
+    is not called and the request is not retried.
+    """
+    try:
+        db.rollback()
+    except SQLAlchemyError:
+        _abandon_failed_transaction(db)
+        raise _database_unavailable()
+
+
+def _abandon_failed_transaction(db: Session) -> None:
+    """Roll back after a database failure. A second database failure is ignored."""
+    try:
+        db.rollback()
+    except SQLAlchemyError:
+        return
+
+
 def _run_simulator(db: Session, action: ActionRequest) -> ExecutionRead:
     tool = action.tool
     action_name = action.action
     arguments = dict(action.arguments or {})
     action_id = action.id
-    db.rollback()
     note("simulator_start", action_id=str(action_id), execution_status=EXECUTING)
     try:
         result = invoke(tool, action_name, arguments)

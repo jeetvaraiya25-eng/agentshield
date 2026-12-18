@@ -4,6 +4,8 @@ import json
 import os
 import tempfile
 import uuid
+
+import pytest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1147,3 +1149,121 @@ def test_execution_responses_drop_unexpected_result_fields():
     inconsistent = client.get(f"/actions/{read_action}/status", headers=bearer(_KEYS[read_agent]))
     assert inconsistent.json()["execution_result"] == {"outcome": "unrecognized"}
     assert "status-secret" not in inconsistent.text
+
+
+def test_session_open_failure_returns_sanitized_503_without_a_claim(monkeypatch):
+    import app.database.connection as connection
+    from sqlalchemy.exc import OperationalError
+
+    agent_id, action_id = _allow_action()
+    calls: list[int] = []
+    monkeypatch.setattr(executor, "invoke", lambda *args, **kwargs: calls.append(1))
+    original = connection.SessionLocal
+
+    def broken(*args, **kwargs):
+        raise OperationalError("select raw-sql-secret", {}, Exception("driver-message-secret"))
+
+    monkeypatch.setattr(connection, "SessionLocal", broken)
+    response = _execute(agent_id, action_id)
+    monkeypatch.setattr(connection, "SessionLocal", original)
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == "The database could not complete the request."
+    assert "raw-sql-secret" not in response.text
+    assert "driver-message-secret" not in response.text
+    assert "OperationalError" not in response.text
+    assert "08006" not in response.text
+    assert calls == []
+    assert _row(action_id).execution_status == "not_started"
+
+
+def test_session_open_programming_error_is_not_converted_to_503(monkeypatch):
+    import app.database.connection as connection
+
+    agent_id, action_id = _allow_action()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("not-a-database-error")
+
+    monkeypatch.setattr(connection, "SessionLocal", broken)
+    with pytest.raises(RuntimeError, match="not-a-database-error"):
+        _execute(agent_id, action_id)
+
+
+def test_database_failure_after_claim_and_before_simulator(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    calls: list[int] = []
+    monkeypatch.setattr(executor, "invoke", lambda *args, **kwargs: calls.append(1))
+
+    def fail(_db):
+        raise OperationalError("update secret_table", {}, Exception("driver-message-secret"))
+
+    monkeypatch.setattr(executor, "_release_before_simulator", fail)
+    agent_id, action_id = _allow_action()
+    failed = _execute(agent_id, action_id)
+    assert failed.status_code == 503, failed.text
+    assert failed.json()["detail"] == "The database could not complete the request."
+    assert "secret_table" not in failed.text
+    assert "driver-message-secret" not in failed.text
+    assert "OperationalError" not in failed.text
+    assert calls == []
+    assert _row(action_id).execution_status == "executing"
+    replayed = _execute(agent_id, action_id)
+    assert replayed.status_code == 409, replayed.text
+    assert calls == []
+    assert _row(action_id).execution_status == "executing"
+    _age_execution(action_id, stale=True)
+    recovered = _execute(agent_id, action_id)
+    assert recovered.status_code == 409, recovered.text
+    assert recovered.json()["detail"]["execution_status"] == "unknown"
+    assert calls == []
+    assert _row(action_id).execution_status == "unknown"
+
+
+def test_release_rollback_failure_is_sanitized_503():
+    from fastapi import HTTPException
+    from sqlalchemy.exc import OperationalError
+
+    class Boom:
+        def rollback(self):
+            raise OperationalError("select raw-sql-secret", {}, Exception("driver-message-secret"))
+
+    with pytest.raises(HTTPException) as caught:
+        executor._release_before_simulator(Boom())
+    assert caught.value.status_code == 503
+    assert caught.value.detail == "The database could not complete the request."
+    assert "raw-sql-secret" not in str(caught.value.detail)
+
+
+def test_programming_error_before_simulator_is_not_swallowed(monkeypatch):
+    calls: list[int] = []
+    monkeypatch.setattr(executor, "invoke", lambda *args, **kwargs: calls.append(1))
+
+    def fail(_db):
+        raise RuntimeError("programming-bug")
+
+    monkeypatch.setattr(executor, "_release_before_simulator", fail)
+    agent_id, action_id = _allow_action()
+    with pytest.raises(RuntimeError, match="programming-bug"):
+        _execute(agent_id, action_id)
+    assert calls == []
+    assert _row(action_id).execution_status == "executing"
+
+
+def test_unexpected_simulator_exception_is_uncertain_and_not_retried(monkeypatch):
+    calls: list[int] = []
+
+    def explode(*args, **kwargs):
+        calls.append(1)
+        raise RuntimeError("simulator-bug-secret")
+
+    monkeypatch.setattr(executor, "invoke", explode)
+    agent_id, action_id = _allow_action()
+    first = _execute(agent_id, action_id)
+    second = _execute(agent_id, action_id)
+    assert first.status_code == 503, first.text
+    assert "simulator-bug-secret" not in first.text
+    assert first.json()["detail"]["execution_status"] == "unknown"
+    assert second.status_code == 409, second.text
+    assert calls == [1]
+    assert _row(action_id).execution_status == "unknown"

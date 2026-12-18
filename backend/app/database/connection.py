@@ -164,7 +164,19 @@ def get_db() -> Generator[Session, None, None]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database is not configured.",
         )
-    db = SessionLocal()
+    try:
+        db = SessionLocal()
+    except SQLAlchemyError as exc:
+        note(
+            "session_open_error",
+            error_class=type(exc).__name__,
+            sqlstate=sqlstate(exc),
+            category=category(exc),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The database could not complete the request.",
+        ) from None
     try:
         yield db
     except SQLAlchemyError as exc:
