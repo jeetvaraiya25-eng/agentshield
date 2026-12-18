@@ -32,8 +32,15 @@ def enabled() -> bool:
 
 
 def note(phase: str, **fields: object) -> None:
-    """Append one bounded note. Unknown fields are ignored."""
-    if not _ENABLED or len(_NOTES) >= _MAX:
+    """Append one bounded note. Unknown fields are ignored.
+
+    The investigation cap is larger so a full local matrix can be retained.
+    It is active only when AGENTSHIELD_INVESTIGATION=1. The default cap is unchanged.
+    """
+    if not _ENABLED:
+        return
+    limit = 20000 if os.environ.get("AGENTSHIELD_INVESTIGATION") == "1" else _MAX
+    if len(_NOTES) >= limit:
         return
     item = {"phase": phase[:40]}
     for key, value in fields.items():

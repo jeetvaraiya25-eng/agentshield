@@ -28,6 +28,7 @@ WARMUP = 10
 SAMPLES = 100
 EXECUTION_CONCURRENCY = (1, 2, 8)
 JOIN_SECONDS = 180
+_INVESTIGATION_ROWS: list[dict[str, Any]] = []
 
 _TOOLS = (
     ("email", "send", EMAIL, "direct_email_send", "protected_execution_email", "email/send"),
@@ -499,9 +500,9 @@ def _blocked_workload(agent, probe: InvocationProbe) -> dict[str, Any]:
         elapsed = (time.perf_counter() - started) * 1000
         parsed = parse_response(response)
         if parsed["http"] == 503:
-            return _sample(elapsed, "inconclusive", 503)
+            return _observe(_sample(elapsed, "inconclusive", 503), action_id)
         ok = parsed["http"] == 403 and parsed["detail"] == "A blocked action cannot be executed."
-        return _sample(elapsed, "success" if ok else "failed", parsed["http"])
+        return _observe(_sample(elapsed, "success" if ok else "failed", parsed["http"]), action_id)
 
     workload = _measure_prepared(
         "blocked_files_execution",
@@ -557,9 +558,9 @@ def _protected_workload(workload_id, group, owner, agent, tool, action, argument
         elapsed = (time.perf_counter() - started) * 1000
         parsed = parse_response(response)
         if parsed["http"] == 503:
-            return _sample(elapsed, "inconclusive", 503)
+            return _observe(_sample(elapsed, "inconclusive", 503), action_id)
         ok = parsed["http"] == 200 and parsed["body"].get("simulated") is True
-        return _sample(elapsed, "success" if ok else "failed", parsed["http"])
+        return _observe(_sample(elapsed, "success" if ok else "failed", parsed["http"]), action_id)
 
     return _measure_prepared(
         workload_id,
@@ -661,8 +662,12 @@ def _run_batch(concurrency: int, items: list[Any], operation: Callable[[Any], di
         for item in chunk:
             try:
                 local.append(operation(item))
-            except Exception:
-                local.append(_sample(None, "inconclusive", None))
+            except Exception as exc:
+                sample = _sample(None, "inconclusive", None)
+                if os.environ.get("AGENTSHIELD_INVESTIGATION") == "1":
+                    sample["exception_class"] = type(exc).__name__
+                    _observe(sample, item if isinstance(item, str) else None)
+                local.append(sample)
         with lock:
             found.append(local)
             state["end"] = max(state.get("end", 0.0), time.perf_counter())
@@ -796,6 +801,20 @@ def _http_counts(samples: list[dict[str, Any]]) -> dict[str, int]:
 
 def _sample(latency_ms: float | None, classification: str, http: int | None) -> dict[str, Any]:
     return {"latency_ms": latency_ms, "classification": classification, "http": http}
+
+
+def _observe(sample: dict[str, Any], action_id: str | None) -> dict[str, Any]:
+    """Record one benchmark sample when investigation mode is on.
+
+    With the flag unset this returns the same sample and writes nothing.
+    It does not retry the request or change the classification.
+    """
+    if os.environ.get("AGENTSHIELD_INVESTIGATION") != "1":
+        return sample
+    sample["action_id"] = action_id
+    sample["worker"] = str(threading.get_ident())
+    _INVESTIGATION_ROWS.append(sample)
+    return sample
 
 
 _THREAD_CLIENTS: dict[int, Any] = {}
