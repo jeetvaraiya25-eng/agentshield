@@ -8,6 +8,8 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
+import pytest
+
 from benchmark.classification import judge
 from benchmark.combine import CombineError, _compatible
 from benchmark.dataset_export import DATASET_PATH, catalog, render
@@ -131,6 +133,40 @@ def test_original_expected_outcomes_match_the_committed_registry() -> None:
             assert getattr(scenario, name) == value, scenario_id
 
 
+def test_historical_tuple_registry_parses_without_execution() -> None:
+    source = subprocess.check_output(["git", "show", "17ba743:benchmark/scenarios.py"], cwd=_ROOT, text=True)
+    committed = _committed_calls(ast.parse(source))
+    current = {scenario.id: scenario for scenario in SCENARIOS}
+    assert list(committed) == list(_ORIGINAL)
+    for scenario_id, fields in committed.items():
+        scenario = current[scenario_id]
+        for name, value in fields.items():
+            assert getattr(scenario, name) == value, scenario_id
+
+
+def test_missing_original_scenario_is_detected() -> None:
+    committed = _committed_calls(ast.parse(_ONE_SCENARIO))
+    assert list(committed) != list(_ORIGINAL)
+    assert "POL-BLOCK-FILES" not in committed
+
+
+def test_changed_expected_outcome_is_detected() -> None:
+    original = _committed_calls(ast.parse(_ONE_SCENARIO))
+    changed = _committed_calls(ast.parse(_ONE_SCENARIO.replace("expected_http=201", "expected_http=404", 1)))
+    with pytest.raises(AssertionError, match="POL-ALLOW-EMAIL"):
+        _assert_same_outcome(changed, "POL-ALLOW-EMAIL", original["POL-ALLOW-EMAIL"]["expected_http"])
+
+
+def test_duplicate_scenario_identifier_is_detected() -> None:
+    with pytest.raises(RegistryParseError, match="duplicate_scenario_id"):
+        _committed_calls(ast.parse(_DUPLICATE_SCENARIOS))
+
+
+def test_unsupported_registry_construction_is_rejected() -> None:
+    with pytest.raises(RegistryParseError, match="unsupported_registry_construction"):
+        _committed_calls(ast.parse("SCENARIOS = build()\n"))
+
+
 def test_dataset_is_deterministic_and_contains_no_results(tmp_path: Path) -> None:
     first = render()
     second = render()
@@ -233,6 +269,10 @@ def _report(identifiers: list[str], fingerprint: str, suite: str = "sqlite_seque
     }
 
 
+class RegistryParseError(RuntimeError):
+    """Raised when scenario source does not use a supported registry shape."""
+
+
 def _committed_calls(module: ast.AST) -> dict[str, dict]:
     constants = {}
     for node in module.body:
@@ -241,27 +281,95 @@ def _committed_calls(module: ast.AST) -> dict[str, dict]:
                 constants[node.targets[0].id] = ast.literal_eval(node.value)
             except (ValueError, SyntaxError):
                 continue
+    selected = _registry_calls(module)
     found: dict[str, dict] = {}
-    for node in module.body:
-        if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):
-            continue
-        if node.target.id != "SCENARIOS" or not isinstance(node.value, ast.Tuple):
-            continue
-        for call in node.value.elts:
-            if not isinstance(call, ast.Call):
-                continue
-            scenario_id = _literal(call.args[0], constants)
-            fields = {
-                "category": _literal(call.args[1], constants),
-                "security_property": _literal(call.args[2], constants),
-            }
-            for keyword in call.keywords:
-                if keyword.arg in _PRESERVED:
-                    fields[keyword.arg] = _literal(keyword.value, constants)
-            for name, value in _DEFAULTS.items():
-                fields.setdefault(name, value)
-            found[scenario_id] = fields
+    for call in selected.elts:
+        scenario_id = _literal(call.args[0], constants)
+        if not isinstance(scenario_id, str) or scenario_id in found:
+            raise RegistryParseError("duplicate_scenario_id")
+        fields = {
+            "category": _literal(call.args[1], constants),
+            "security_property": _literal(call.args[2], constants),
+        }
+        for keyword in call.keywords:
+            if keyword.arg in _PRESERVED:
+                fields[keyword.arg] = _literal(keyword.value, constants)
+        for name, value in _DEFAULTS.items():
+            fields.setdefault(name, value)
+        found[scenario_id] = fields
     return found
+
+
+def _registry_calls(module: ast.AST) -> ast.Tuple:
+    """Return the original scenario calls without executing the source."""
+    scenarios = _named_value(module, "SCENARIOS")
+    historical = _scenario_tuple(scenarios)
+    if historical is not None:
+        return historical
+    if _is_current_assembly(scenarios):
+        core = _scenario_tuple(_named_value(module, "_CORE"))
+        if core is not None:
+            return core
+    raise RegistryParseError("unsupported_registry_construction")
+
+
+def _named_value(module: ast.AST, name: str) -> ast.AST | None:
+    for node in module.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+            return node.value
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id == name:
+            return node.value
+    return None
+
+
+def _scenario_tuple(value: ast.AST | None) -> ast.Tuple | None:
+    if isinstance(value, ast.Tuple) and value.elts and all(_is_scenario_call(item) for item in value.elts):
+        return value
+    return None
+
+
+def _is_scenario_call(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_scenario" and len(node.args) >= 3
+
+
+def _is_current_assembly(value: ast.AST | None) -> bool:
+    if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Name) or value.func.id != "tuple":
+        return False
+    if len(value.args) != 1 or value.keywords or not isinstance(value.args[0], ast.GeneratorExp):
+        return False
+    generators = value.args[0].generators
+    if len(generators) != 1:
+        return False
+    iterator = generators[0].iter
+    if not isinstance(iterator, ast.BinOp) or not isinstance(iterator.op, ast.Add):
+        return False
+    return (
+        isinstance(iterator.left, ast.Name)
+        and iterator.left.id == "_CORE"
+        and isinstance(iterator.right, ast.Name)
+        and iterator.right.id == "ADDITIONAL_SCENARIOS"
+    )
+
+
+def _assert_same_outcome(committed: dict[str, dict], scenario_id: str, expected_http: int) -> None:
+    if committed[scenario_id]["expected_http"] != expected_http:
+        raise AssertionError(scenario_id)
+
+
+_ONE_SCENARIO = """
+NOTE = "property"
+_CORE: tuple = (
+    _scenario("POL-ALLOW-EMAIL", "policy", NOTE, expected_http=201),
+)
+SCENARIOS = tuple(_with_classification(item) for item in _CORE + ADDITIONAL_SCENARIOS)
+"""
+
+_DUPLICATE_SCENARIOS = """
+SCENARIOS: tuple = (
+    _scenario("POL-ALLOW-EMAIL", "policy", "one", expected_http=201),
+    _scenario("POL-ALLOW-EMAIL", "policy", "two", expected_http=201),
+)
+"""
 
 
 def _literal(node: ast.AST, constants: dict) -> object:
