@@ -4,13 +4,17 @@ Run from the backend folder:
     uvicorn app.main:app --reload --port 8000
 """
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from sqlalchemy.orm import Session
+
 from app.config import settings
+from app.database.connection import get_db
 from app.routes import actions, agents, approvals, auth, dashboard, logs, policies
+from app.security.schema_readiness import require_authorization_schema
 from app.security.body_limit import BodyLimitMiddleware
 from app.security.headers import SecurityHeadersMiddleware
 
@@ -110,3 +114,10 @@ async def hide_rejected_input(request: Request, exc: RequestValidationError) -> 
 def health() -> dict[str, str]:
     """Confirms the API process is running. It does not check the database."""
     return {"status": "ok", "service": "agentshield-api"}
+
+
+@app.get("/ready")
+def ready(db: Session = Depends(get_db)) -> dict[str, str]:
+    """Confirms the authorization schema. This is not the liveness check."""
+    require_authorization_schema(db)
+    return {"status": "ready"}

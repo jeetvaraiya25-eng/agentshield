@@ -31,6 +31,7 @@ from app.security.pages import apply_window, descending_before, encode_time_id, 
 from app.security.request_limits import limit_approval, limit_read
 from app.security.policy_engine import evaluate
 from app.security.request_hash import matching_request_hash
+from app.security.schema_readiness import require_authorization_schema
 
 router = APIRouter(prefix="/approvals", tags=["Approvals"])
 
@@ -144,7 +145,10 @@ def decide_approval(
     still pending. A second caller updates zero rows, rolls back, and does not
     write an audit entry. PostgreSQL also locks the row with FOR UPDATE.
     SQLite ignores that clause, so the conditional update is the guard there.
+    A decision is refused when the authorization schema is not compatible.
+    Recording it would not execute the action, and execution checks again.
     """
+    require_authorization_schema(db)
     try:
         approval = _locked_approval(db, approval_id)
     except SQLAlchemyError:

@@ -2,7 +2,7 @@ import { PROXY_TIMEOUT_MS } from "./timeouts.mjs";
 
 const METHODS = new Set(["GET", "POST", "PATCH", "DELETE"]);
 const SEGMENT = /^[A-Za-z0-9_-]{1,80}$/;
-const ROOTS = new Set(["health", "auth", "dashboard", "agents", "policies", "actions", "approvals", "audit-logs"]);
+const ROOTS = new Set(["health", "ready", "auth", "dashboard", "agents", "policies", "actions", "approvals", "audit-logs"]);
 const FUNCTION_ENTRY = new Set(["/api", "/api/", "/api/index", "/api/index/"]);
 const ROUTE_PARAM = "__agentshield_route";
 const BODY_LIMIT = 64 * 1024;

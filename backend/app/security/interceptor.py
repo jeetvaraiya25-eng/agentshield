@@ -14,6 +14,7 @@ from app.database.models import ActionRequest, Agent, Approval, AuditLog, Policy
 from app.schemas.actions import ActionRequestCreate, Decision
 from app.security.policy_engine import evaluate
 from app.security.request_hash import canonical_request_hash
+from app.security.schema_readiness import require_authorization_schema
 
 # The caller never chooses these values.
 _STATUS_FOR_DECISION = {
@@ -25,6 +26,7 @@ _STATUS_FOR_DECISION = {
 
 def intercept_action(db: Session, payload: ActionRequestCreate) -> ActionRequest:
     """Evaluate one request and store the decision in a single transaction."""
+    require_authorization_schema(db)
     agent = _agent_for_decision(db, payload.agent_id)
     policies = _policies_for_agent(db, agent.id)
     outcome = evaluate(str(agent.id), payload.tool, payload.action, policies, payload.arguments)

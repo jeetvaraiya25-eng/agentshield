@@ -71,6 +71,7 @@ from app.security.approval_expiry import is_past_deadline
 from app.security.credentials import AuthenticationNotConfigured, secret_matches
 from app.security.policy_engine import evaluate
 from app.security.request_hash import hashes_match, matching_request_hash
+from app.security.schema_readiness import require_authorization_schema
 from app.tools.registry import (
     InvalidToolArguments,
     ToolExecutionFailed,
@@ -90,6 +91,7 @@ UNKNOWN = "unknown"
 
 def execute_action(db: Session, action_id: UUID, agent_id: UUID, key_id: str, secret: str) -> ExecutionRead:
     """Claim and run one permitted action, or refuse it without calling a tool."""
+    require_authorization_schema(db)
     action = _load_action(db, action_id)
     if action is None:
         raise _not_found()

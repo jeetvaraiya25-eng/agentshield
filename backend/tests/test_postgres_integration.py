@@ -1352,3 +1352,294 @@ def test_postgres_trigger_blocks_another_connection_and_rolls_back():
         params={"expected_revision": edited.json()["revision"]},
         headers=csrf_headers(account["csrf_token"]),
     ).status_code == 204
+
+
+_OVERFLOW_FUNCTION = """
+CREATE OR REPLACE FUNCTION agentshield_reject_policy_overflow()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    PERFORM 1 FROM agents WHERE id = NEW.agent_id FOR UPDATE;
+    IF (SELECT COUNT(*) FROM policies WHERE agent_id = NEW.agent_id) >= 100 THEN
+        RAISE EXCEPTION 'policy_limit' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$
+"""
+
+
+def test_postgres_readiness_rejects_a_disabled_or_replaced_trigger():
+    from app.security.schema_readiness import schema_ready
+
+    owner = TestClient(app)
+    account = _register(owner, "Readiness Trigger")
+    created = _create_agent(owner, account, "readiness-trigger")
+    assert owner.get("/ready").status_code == 200
+    assert engine is not None and SessionLocal is not None
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE policies DISABLE TRIGGER policies_limit_insert"))
+    try:
+        ready = owner.get("/ready")
+        assert ready.status_code == 503
+        assert "policies_limit" not in ready.text
+        assert "agentshield_reject" not in ready.text
+        with SessionLocal() as db:
+            before = db.scalar(
+                select(func.count()).select_from(ActionRequest).where(ActionRequest.agent_id == uuid.UUID(created["id"]))
+            )
+        submitted = TestClient(app).post(
+            "/actions",
+            json={
+                "agent_id": created["id"],
+                "tool": "payments",
+                "action": "charge",
+                "arguments": {"amount": 20, "currency": "USD"},
+            },
+            headers=bearer(created["api_key"]),
+        )
+        assert submitted.status_code == 503, submitted.text
+        with SessionLocal() as db:
+            after = db.scalar(
+                select(func.count()).select_from(ActionRequest).where(ActionRequest.agent_id == uuid.UUID(created["id"]))
+            )
+        assert after == before
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE policies ENABLE TRIGGER policies_limit_insert"))
+    assert owner.get("/ready").status_code == 200
+    with engine.begin() as connection:
+        connection.execute(text("CREATE OR REPLACE FUNCTION agentshield_reject_policy_overflow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$"))
+    try:
+        with SessionLocal() as db:
+            assert schema_ready(db) is False
+        assert owner.get("/ready").status_code == 503
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text(_OVERFLOW_FUNCTION))
+    with engine.begin() as connection:
+        connection.execute(text("DROP TRIGGER policies_limit_insert ON policies"))
+        connection.execute(text("CREATE TABLE IF NOT EXISTS phase81_other (id integer)"))
+        connection.execute(
+            text(
+                "CREATE TRIGGER policies_limit_insert BEFORE INSERT ON phase81_other "
+                "FOR EACH ROW EXECUTE FUNCTION agentshield_reject_policy_overflow()"
+            )
+        )
+    try:
+        with SessionLocal() as db:
+            assert schema_ready(db) is False
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DROP TRIGGER IF EXISTS policies_limit_insert ON phase81_other"))
+            connection.execute(text("DROP TABLE IF EXISTS phase81_other"))
+            connection.execute(
+                text(
+                    "CREATE TRIGGER policies_limit_insert BEFORE INSERT ON policies "
+                    "FOR EACH ROW EXECUTE FUNCTION agentshield_reject_policy_overflow()"
+                )
+            )
+    assert owner.get("/ready").status_code == 200
+
+
+def test_conditional_recipient_and_tightening_do_not_execute(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Conditional Recipient")
+    created = _create_agent(owner, account, "conditional-recipient")
+    _create_policy(owner, account, created["id"], "payments", "charge", "ALLOW")
+    _conditional_payment(
+        owner,
+        account,
+        created["id"],
+        "BLOCK",
+        [{"field": "recipient", "operator": "eq", "value": "Shop_1"}],
+    )
+    blocked = TestClient(app).post(
+        "/actions",
+        json={
+            "agent_id": created["id"],
+            "tool": "payments",
+            "action": "charge",
+            "arguments": {"amount": 20, "currency": "USD", "recipient": "Shop_1"},
+        },
+        headers=bearer(created["api_key"]),
+    )
+    assert blocked.status_code == 201, blocked.text
+    assert blocked.json()["decision"] == "BLOCK"
+    blocked_execute = TestClient(app).post(
+        f"/actions/{blocked.json()['id']}/execute",
+        headers=bearer(created["api_key"]),
+    )
+    assert blocked_execute.status_code == 403
+    assert calls == []
+    allowed = TestClient(app).post(
+        "/actions",
+        json={
+            "agent_id": created["id"],
+            "tool": "payments",
+            "action": "charge",
+            "arguments": {"amount": 20, "currency": "USD", "recipient": "Other_1"},
+        },
+        headers=bearer(created["api_key"]),
+    )
+    assert allowed.status_code == 201, allowed.text
+    assert allowed.json()["decision"] == "ALLOW"
+    allowed_execute = TestClient(app).post(
+        f"/actions/{allowed.json()['id']}/execute",
+        headers=bearer(created["api_key"]),
+    )
+    assert allowed_execute.status_code == 200, allowed_execute.text
+    assert calls == [1]
+
+    second = _create_agent(owner, account, "conditional-tighten")
+    policy = _conditional_payment(
+        owner,
+        account,
+        second["id"],
+        "ALLOW",
+        [{"field": "amount", "operator": "lte", "value": 100}],
+    )
+    submitted = TestClient(app).post(
+        "/actions",
+        json={
+            "agent_id": second["id"],
+            "tool": "payments",
+            "action": "charge",
+            "arguments": {"amount": 20, "currency": "USD"},
+        },
+        headers=bearer(second["api_key"]),
+    )
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["decision"] == "ALLOW"
+    tightened = owner.patch(
+        f"/policies/{policy['id']}",
+        json={
+            "conditions": [{"field": "amount", "operator": "lte", "value": 1}],
+            "expected_revision": policy["revision"],
+        },
+        headers=csrf_headers(account["csrf_token"]),
+    )
+    assert tightened.status_code == 200, tightened.text
+    prevented = TestClient(app).post(
+        f"/actions/{submitted.json()['id']}/execute",
+        headers=bearer(second["api_key"]),
+    )
+    assert prevented.status_code == 403, prevented.text
+    assert calls == [1]
+
+
+def test_concurrent_policy_revision_and_execution_stay_single(monkeypatch):
+    from app.security import executor
+
+    calls: list[int] = []
+    original = executor.invoke
+
+    def wrapped(tool, action, arguments):
+        calls.append(1)
+        return original(tool, action, arguments)
+
+    monkeypatch.setattr(executor, "invoke", wrapped)
+    owner = TestClient(app)
+    account = _register(owner, "Conditional Race")
+    created = _create_agent(owner, account, "conditional-race")
+    policy = _conditional_payment(
+        owner,
+        account,
+        created["id"],
+        "ALLOW",
+        [{"field": "amount", "operator": "lte", "value": 100}, {"field": "currency", "operator": "eq", "value": "USD"}],
+    )
+    submitted = _submit_charge(created["api_key"], created["id"])
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["decision"] == "ALLOW"
+    action_id = submitted.json()["id"]
+    barrier = threading.Barrier(2)
+    outcomes: list[tuple[str, int]] = []
+    lock = threading.Lock()
+
+    def patch() -> None:
+        barrier.wait(timeout=5)
+        response = owner.patch(
+            f"/policies/{policy['id']}",
+            json={"effect": "BLOCK", "expected_revision": policy["revision"]},
+            headers=csrf_headers(account["csrf_token"]),
+        )
+        with lock:
+            outcomes.append(("patch", response.status_code))
+
+    def execute() -> None:
+        barrier.wait(timeout=5)
+        response = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+        with lock:
+            outcomes.append(("execute", response.status_code))
+
+    threads = [threading.Thread(target=patch), threading.Thread(target=execute)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert sorted(item[0] for item in outcomes) == ["execute", "patch"]
+    execute_code = next(code for kind, code in outcomes if kind == "execute")
+    patch_code = next(code for kind, code in outcomes if kind == "patch")
+    assert patch_code == 200, outcomes
+    assert execute_code in {200, 403}, outcomes
+    assert calls == ([1] if execute_code == 200 else [])
+    replay = TestClient(app).post(f"/actions/{action_id}/execute", headers=bearer(created["api_key"]))
+    assert replay.status_code in {403, 409}
+    assert calls == ([1] if execute_code == 200 else [])
+
+    other = _create_agent(owner, account, "conditional-delete-race")
+    fresh = _conditional_payment(
+        owner,
+        account,
+        other["id"],
+        "ALLOW",
+        [{"field": "amount", "operator": "lte", "value": 50}],
+    )
+    waiting = _submit_charge(other["api_key"], other["id"])
+    assert waiting.status_code == 201, waiting.text
+    assert waiting.json()["decision"] == "ALLOW"
+    barrier = threading.Barrier(2)
+    pair: list[tuple[str, int]] = []
+
+    def delete() -> None:
+        barrier.wait(timeout=5)
+        response = owner.delete(
+            f"/policies/{fresh['id']}",
+            params={"expected_revision": fresh["revision"]},
+            headers=csrf_headers(account["csrf_token"]),
+        )
+        with lock:
+            pair.append(("delete", response.status_code))
+
+    def execute_again() -> None:
+        barrier.wait(timeout=5)
+        response = TestClient(app).post(
+            f"/actions/{waiting.json()['id']}/execute",
+            headers=bearer(other["api_key"]),
+        )
+        with lock:
+            pair.append(("execute", response.status_code))
+
+    threads = [threading.Thread(target=delete), threading.Thread(target=execute_again)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    delete_code = next(code for kind, code in pair if kind == "delete")
+    second_code = next(code for kind, code in pair if kind == "execute")
+    assert delete_code == 204, pair
+    assert second_code in {200, 403}, pair
+    expected_calls = (1 if execute_code == 200 else 0) + (1 if second_code == 200 else 0)
+    assert len(calls) == expected_calls

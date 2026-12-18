@@ -129,12 +129,14 @@ def update_policy(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{field} cannot be null.")
     revision_sent = "expected_revision" in changes
     expected_revision = changes.pop("expected_revision", None)
-    if ("conditions" in changes or "semantics_version" in changes) and not revision_sent:
+    # Every saved change, including effect and priority, can weaken a newer
+    # restriction. The revision is required. A mismatch does not write.
+    if not revision_sent or type(expected_revision) is not int:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Send the policy revision when changing conditions.",
+            detail="Send the policy revision with this update.",
         )
-    if revision_sent and expected_revision != policy.revision:
+    if expected_revision != policy.revision:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The policy changed before this update was saved.",
@@ -184,13 +186,17 @@ def delete_policy(
 ) -> Response:
     """Remove one policy. The agent is left in place.
 
-    expected_revision is optional so an older client can still delete. When it
-    is sent and does not match, the row stays. The dashboard always sends the
-    revision it loaded.
+    The revision loaded by the caller is required. A stale or missing revision
+    leaves the row in place.
     """
     limit_mutation(auth.user.id)
     policy = owned_policy(db, policy_id, auth.user.id)
-    if expected_revision is not None and expected_revision != policy.revision:
+    if type(expected_revision) is not int:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Send the policy revision with this delete.",
+        )
+    if expected_revision != policy.revision:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The policy changed before this update was saved.",

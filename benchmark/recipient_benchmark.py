@@ -401,8 +401,12 @@ def _collection(client, headers, agent_id: str, session_local, policy_model) -> 
         json={"agent_id": agent_id, "name": "one-more", "tool": "email", "action": "send", "effect": "BLOCK"},
         headers=headers,
     )
-    seeded = next(item["id"] for item in listed.json() if item["name"] == "seed-0")
-    deleted = client.delete(f"/policies/{seeded}", headers=headers)
+    seeded = next(item for item in listed.json() if item["name"] == "seed-0")
+    deleted = client.delete(
+        f"/policies/{seeded['id']}",
+        params={"expected_revision": seeded["revision"]},
+        headers=headers,
+    )
     again = client.post(
         "/policies",
         json={"agent_id": agent_id, "name": "after-delete", "tool": "email", "action": "send", "effect": "BLOCK"},

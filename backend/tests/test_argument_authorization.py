@@ -218,17 +218,29 @@ def test_approval_cannot_override_a_new_block_and_execution_rechecks(monkeypatch
     approvals = client.get("/approvals", headers=_headers()).json()
     approval_id = next(item["id"] for item in approvals if item["action_request_id"] == held.json()["id"])
     other_approval = next(item["id"] for item in approvals if item["action_request_id"] == other.json()["id"])
-    tightened = client.patch(f"/policies/{policy['id']}", json={"effect": "BLOCK"}, headers=_headers())
+    tightened = client.patch(
+        f"/policies/{policy['id']}",
+        json={"effect": "BLOCK", "expected_revision": policy["revision"]},
+        headers=_headers(),
+    )
     assert tightened.status_code == 200
     refused = client.post(f"/approvals/{approval_id}/decision", json={"status": "approved"}, headers=_headers())
     assert refused.status_code == 409
-    restored = client.patch(f"/policies/{policy['id']}", json={"effect": "REQUIRE_APPROVAL"}, headers=_headers())
+    restored = client.patch(
+        f"/policies/{policy['id']}",
+        json={"effect": "REQUIRE_APPROVAL", "expected_revision": tightened.json()["revision"]},
+        headers=_headers(),
+    )
     assert restored.status_code == 200
     approved = client.post(f"/approvals/{approval_id}/decision", json={"status": "approved"}, headers=_headers())
     also = client.post(f"/approvals/{other_approval}/decision", json={"status": "approved"}, headers=_headers())
     assert approved.status_code == 200, approved.text
     assert also.status_code == 200, also.text
-    client.patch(f"/policies/{policy['id']}", json={"effect": "BLOCK"}, headers=_headers())
+    client.patch(
+        f"/policies/{policy['id']}",
+        json={"effect": "BLOCK", "expected_revision": restored.json()["revision"]},
+        headers=_headers(),
+    )
     executed = client.post(f"/actions/{held.json()['id']}/execute", headers=bearer(_KEYS[agent_id]))
     assert executed.status_code == 403
     with SessionLocal() as db:
@@ -259,7 +271,11 @@ def test_disabled_restrictive_policy_does_not_match():
         conditions=[{"field": "amount", "operator": "gt", "value": 10}],
         enabled=True,
     )
-    client.patch(f"/policies/{created['id']}", json={"enabled": False}, headers=_headers())
+    client.patch(
+        f"/policies/{created['id']}",
+        json={"enabled": False, "expected_revision": created["revision"]},
+        headers=_headers(),
+    )
     response = _submit(agent_id, "payments", "charge", _payment(20))
     assert response.json()["decision"] == "ALLOW"
 
@@ -274,7 +290,11 @@ def test_policy_updates_preserve_conditions_until_an_explicit_clear():
         semantics_version=2,
         conditions=[{"field": "amount", "operator": "gt", "value": 100}],
     )
-    priority = client.patch(f"/policies/{created['id']}", json={"priority": 7}, headers=_headers())
+    priority = client.patch(
+        f"/policies/{created['id']}",
+        json={"priority": 7, "expected_revision": created["revision"]},
+        headers=_headers(),
+    )
     assert priority.status_code == 200, priority.text
     assert priority.json()["conditions"] == [{"field": "amount", "operator": "gt", "value": 100}]
     assert priority.json()["semantics_version"] == 2
@@ -353,7 +373,11 @@ def test_stale_policy_update_does_not_replace_the_saved_definition(monkeypatch):
         return original(self)
 
     monkeypatch.setattr(Session, "commit", fail_once)
-    conflict = client.patch(f"/policies/{created['id']}", json={"priority": 11}, headers=_headers())
+    conflict = client.patch(
+        f"/policies/{created['id']}",
+        json={"priority": 11, "expected_revision": 1},
+        headers=_headers(),
+    )
     assert conflict.status_code == 409, conflict.text
     listed = client.get(f"/policies/{agent_id}", headers=_headers()).json()
     saved = next(item for item in listed if item["id"] == created["id"])
@@ -636,10 +660,18 @@ def test_policy_collection_stops_at_one_hundred_and_keeps_existing_rows():
     )
     assert extra.status_code == 422
     assert extra.json()["detail"] == "This agent already has 100 policies."
-    seeded = next(item["id"] for item in listed.json() if item["name"] == "seed-0")
-    edited = client.patch(f"/policies/{seeded}", json={"priority": 3}, headers=_headers())
+    seeded = next(item for item in listed.json() if item["name"] == "seed-0")
+    edited = client.patch(
+        f"/policies/{seeded['id']}",
+        json={"priority": 3, "expected_revision": seeded["revision"]},
+        headers=_headers(),
+    )
     assert edited.status_code == 200, edited.text
-    assert client.delete(f"/policies/{seeded}", headers=_headers()).status_code == 204
+    assert client.delete(
+        f"/policies/{seeded['id']}",
+        params={"expected_revision": edited.json()["revision"]},
+        headers=_headers(),
+    ).status_code == 204
     again = client.post(
         "/policies",
         json={"agent_id": agent_id, "name": "after-delete", "tool": "email", "action": "send", "effect": "BLOCK"},
@@ -697,7 +729,7 @@ def test_recipient_bounds_operators_and_combined_restrictions():
     assert other.json()["decision"] == "ALLOW"
 
 
-def test_supplied_revision_protects_effect_and_delete_without_requiring_it():
+def test_revisionless_effect_and_delete_cannot_weaken_a_newer_policy():
     agent_id = _agent("stale-effect")
     created = _policy(
         agent_id,
@@ -716,17 +748,26 @@ def test_supplied_revision_protects_effect_and_delete_without_requiring_it():
         headers=_headers(),
     )
     assert tightened.status_code == 200, tightened.text
-    overwritten = client.patch(
-        f"/policies/{created['id']}",
-        json={"effect": "ALLOW"},
-        headers=_headers(),
-    )
-    assert overwritten.status_code == 200, overwritten.text
-    assert overwritten.json()["effect"] == "ALLOW"
-    assert overwritten.json()["conditions"][0]["value"] == "Shop_2"
+    for field, value in (
+        ("effect", "ALLOW"),
+        ("priority", 1),
+        ("enabled", False),
+        ("tool", "email"),
+        ("action", "send"),
+    ):
+        rejected = client.patch(
+            f"/policies/{created['id']}",
+            json={field: value},
+            headers=_headers(),
+        )
+        assert rejected.status_code == 422, field
+        assert rejected.json()["detail"] == "Send the policy revision with this update."
+    missing_delete = client.delete(f"/policies/{created['id']}", headers=_headers())
+    assert missing_delete.status_code == 422, missing_delete.text
+    assert missing_delete.json()["detail"] == "Send the policy revision with this delete."
     stale_effect = client.patch(
         f"/policies/{created['id']}",
-        json={"effect": "BLOCK", "expected_revision": created["revision"]},
+        json={"effect": "ALLOW", "expected_revision": created["revision"]},
         headers=_headers(),
     )
     assert stale_effect.status_code == 409, stale_effect.text
@@ -738,7 +779,9 @@ def test_supplied_revision_protects_effect_and_delete_without_requiring_it():
     assert stale_delete.status_code == 409, stale_delete.text
     listed = client.get(f"/policies/{agent_id}", headers=_headers()).json()
     current = next(item for item in listed if item["id"] == created["id"])
-    assert current["effect"] == "ALLOW"
+    assert current["effect"] == "BLOCK"
+    assert current["enabled"] is True
+    assert current["tool"] == "payments"
     assert current["conditions"][0]["value"] == "Shop_2"
     removed = client.delete(
         f"/policies/{created['id']}",

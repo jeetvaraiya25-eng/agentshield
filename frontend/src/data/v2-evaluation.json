@@ -41,5 +41,5 @@
     "The historical approved-payment failures remain unexplained. Later passing runs do not identify their cause.",
     "Login admission counters live in one backend process. They do not stop a lockout spread across more than one worker."
   ],
-  "verification": "Sanitized observations, the reproduction command, and the source fingerprints are in /v2-evaluation/. They are not part of the original evidence/ downloads. SHA-256 argument-benchmark.json 5cee7c3b414c4c5bbe9246a9d0439e105be3883d10913f29ce3c821e84a21bda. SHA-256 recipient-benchmark.json 88cf9337697ac01119a1a0cdcbd1643b43dfd9dd0fe4876d34c2587e1824af18."
+  "verification": "Sanitized observations, the reproduction command, and the dataset fingerprints are in /v2-evaluation/. They are not part of the original evidence/ downloads. SHA-256 argument-benchmark.json 5cee7c3b414c4c5bbe9246a9d0439e105be3883d10913f29ce3c821e84a21bda. SHA-256 recipient-benchmark.json 88cf9337697ac01119a1a0cdcbd1643b43dfd9dd0fe4876d34c2587e1824af18."
 }

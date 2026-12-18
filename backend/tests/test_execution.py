@@ -66,6 +66,9 @@ def _agent(name: str) -> str:
     return body["id"]
 
 
+_POLICY_REVISIONS: dict[str, int] = {}
+
+
 def _policy(agent_id: str, effect: str, tool: str = "email", action: str = "send") -> str:
     operator = _operator()
     response = client.post(
@@ -80,7 +83,9 @@ def _policy(agent_id: str, effect: str, tool: str = "email", action: str = "send
         headers=csrf_headers(operator["csrf_token"]),
     )
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    body = response.json()
+    _POLICY_REVISIONS[body["id"]] = body["revision"]
+    return body["id"]
 
 
 def _request(agent_id: str, tool: str = "email", action: str = "send", arguments: dict | None = None, **extra):
@@ -453,7 +458,7 @@ def test_policy_change_from_allow_prevents_execution(monkeypatch):
         assert created.status_code == 201, created.text
         changed = client.patch(
             f"/policies/{policy_id}",
-            json={"effect": effect},
+            json={"effect": effect, "expected_revision": _POLICY_REVISIONS[policy_id]},
             headers=csrf_headers(operator["csrf_token"]),
         )
         assert changed.status_code == 200, changed.text
@@ -639,7 +644,7 @@ def test_pending_approval_never_executes_and_stays_eligible(monkeypatch):
     operator = _operator()
     changed = client.patch(
         f"/policies/{policy_id}",
-        json={"effect": "ALLOW"},
+        json={"effect": "ALLOW", "expected_revision": _POLICY_REVISIONS[policy_id]},
         headers=csrf_headers(operator["csrf_token"]),
     )
     assert changed.status_code == 200, changed.text
@@ -800,7 +805,7 @@ def test_policy_changes_after_approval(monkeypatch):
     assert _decide(blocked_approval).status_code == 200
     blocked = client.patch(
         f"/policies/{blocked_policy}",
-        json={"effect": "BLOCK"},
+        json={"effect": "BLOCK", "expected_revision": _POLICY_REVISIONS[blocked_policy]},
         headers=csrf_headers(operator["csrf_token"]),
     )
     assert blocked.status_code == 200, blocked.text
@@ -814,7 +819,7 @@ def test_policy_changes_after_approval(monkeypatch):
     assert _decide(allowed_approval).status_code == 200
     allowed = client.patch(
         f"/policies/{allowed_policy}",
-        json={"effect": "ALLOW"},
+        json={"effect": "ALLOW", "expected_revision": _POLICY_REVISIONS[allowed_policy]},
         headers=csrf_headers(operator["csrf_token"]),
     )
     assert allowed.status_code == 200, allowed.text

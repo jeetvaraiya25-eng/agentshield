@@ -70,6 +70,7 @@ class Lab:
     def __init__(self, probe: InvocationProbe) -> None:
         self.probe = probe
         self.humans: list[Human] = []
+        self.policy_revisions: dict[str, int] = {}
 
     def close(self) -> None:
         for human in self.humans:
@@ -131,12 +132,22 @@ class Lab:
         parsed = parse_response(response)
         if parsed["http"] != 201 or not parsed["body"].get("id"):
             raise FixtureError(f"policy_{parsed['http']}")
-        return str(parsed["body"]["id"])
+        policy_id = str(parsed["body"]["id"])
+        self.policy_revisions[policy_id] = int(parsed["body"].get("revision", 0))
+        return policy_id
 
     def set_effect(self, human: Human, policy_id: str, effect: str) -> None:
-        response = human.client.patch(f"/policies/{policy_id}", json={"effect": effect}, headers=_csrf(human))
+        revision = self.policy_revisions.get(policy_id)
+        if revision is None:
+            raise FixtureError("policy_revision_missing")
+        response = human.client.patch(
+            f"/policies/{policy_id}",
+            json={"effect": effect, "expected_revision": revision},
+            headers=_csrf(human),
+        )
         if response.status_code != 200:
             raise FixtureError(f"policy_update_{response.status_code}")
+        self.policy_revisions[policy_id] = int(response.json()["revision"])
 
     def deactivate(self, human: Human, agent: Agent) -> None:
         response = human.client.patch(

@@ -107,5 +107,5 @@ export const SDK_FACTS = [
   "Revocation is a human session request, POST /agents/{agent_id}/credentials/{credential_id}/revoke. The SDK has no revoke method. A revoked key cannot authorize a later request.",
   "Each agent has its own policies. Creating another agent does not change the first agent's rules.",
   "An agent that calls a tool directly, outside AgentShield, is not controlled by these policies.",
-  "A payment recipient is a simulated label. It is not a bank beneficiary. A version 2 Allow that does not match does not narrow a broader legacy Allow. A matching version 2 Block or Require approval does.",
+  "A payment recipient is a simulated label. It is not a bank beneficiary. A version 2 Allow that does not match does not narrow a broader legacy Allow. A matching version 2 Block or Require approval does. Every policy update and delete sends the loaded revision. A missing or stale revision is refused and is not retried.",
 ];

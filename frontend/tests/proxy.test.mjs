@@ -139,6 +139,7 @@ test("the documented rewrite keeps the captured API path ahead of the SPA fallba
 
 test("a public path keeps its endpoint when the rewrite echoes that same path", async () => {
   assert.equal(backendPath(echoedPublicUrl("/api/health")), "/health");
+  assert.equal(backendPath(echoedPublicUrl("/api/ready")), "/ready");
   assert.equal(backendPath(echoedPublicUrl("/api/dashboard")), "/dashboard");
   assert.equal(backendPath(echoedPublicUrl("/api/agents")), "/agents");
   assert.equal(backendPath(echoedPublicUrl("/api/approvals")), "/approvals");
