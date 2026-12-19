@@ -9,13 +9,13 @@ The dashboard is a React application built with Vite. It reads and changes data 
 3. Start the local backend on `http://127.0.0.1:8000`. To use another local port, set `AGENTSHIELD_DEV_API_ORIGIN` in the shell or in `.env.local`. The development proxy rejects any host other than `localhost` or `127.0.0.1`.
 4. Run `npm run dev`, then open the URL printed by Vite.
 
-`npm test` runs the Node.js test runner. `npm run build` creates the production bundle in `dist/`.
+`npm test` runs the Node.js test runner. `npm run build` creates the production bundle in `dist/` relative to this frontend directory. From the repository root, that generated path is `frontend/dist`.
 
 The Vite development server and `vite preview` forward `/api/*` to the local backend and remove the `/api` prefix. Backend CORS settings stay unchanged because the browser sees only the frontend origin.
 
 ## Production proxy
 
-Deploy this directory as the Vercel project root. Set the server-only variable `AGENTSHIELD_API_ORIGIN` to an `https` API origin. Do not prefix it with `VITE_`. The value is not included in the browser bundle. An `http` origin is rejected in production, including a loopback address.
+Deploy this directory as the Vercel project root. If that root is `frontend`, set the output directory to `dist`. Do not set it to `frontend/dist` in that configuration. Set the server-only variable `AGENTSHIELD_API_ORIGIN` to an `https` API origin. Do not prefix it with `VITE_`. The value is not included in the browser bundle. An `http` origin is rejected in production, including a loopback address. Do not point a preview deployment at production data. Do not deploy this V2 frontend before the compatible V2 backend returns `/ready`.
 
 `frontend/api/index.js` exports the documented Web Handler, `export default { fetch(request) }`. `vercel.json` selects that function for `/api/<route>` and adds `__agentshield_route` before the SPA fallback. The source excludes `index`, so the function destination is not rewritten again. Static `/assets` paths stay files. Vercel’s project configuration says a top-level rewrite selects the service while that service receives the original path, and a destination query is combined with the caller’s query. The handler therefore accepts a public `/api/...` path when every reserved value repeats that same path. A reserved value that names a different endpoint is rejected. The internal `/api/index` entry still requires exactly one reserved value. Encoded traversal, a repeated conflicting value, and an unknown route are rejected. The local development proxy uses the original `/api/...` pathname. Local tests model these URL shapes. They do not execute Vercel’s platform.
 

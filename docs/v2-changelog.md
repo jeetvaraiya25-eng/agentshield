@@ -20,4 +20,4 @@ The tools remain simulators. V2 does not send email, delete files, charge paymen
 
 ## Not yet deployed
 
-Migrations `0005` and `0006` are not on production. The deployment steps are in [Phase 10 deployment runbook](phase10-deployment-runbook.md).
+Migrations `0005` and `0006` are not on production. The deployment steps are in [Phase 10 deployment runbook](phase10-deployment-runbook.md). Apply `0005` transactionally. Replace the runtime database credential before migration. Do not treat a live preliminary backup as the sole recovery point.

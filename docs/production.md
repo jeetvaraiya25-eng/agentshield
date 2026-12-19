@@ -6,10 +6,10 @@ The notes below include the original pre-deployment checklist and the historical
 
 ## Deployed state
 
-- Frontend: Vite project in `frontend/`, built with `npm run build`, output `dist`. It is not a Next.js application.
+- Frontend: Vite project in `frontend/`, built with `npm run build`. The repository-relative generated directory is `frontend/dist`. If the Vercel root directory is `frontend`, the hosting output directory is `dist`. It is not a Next.js application.
 - Proxy: `frontend/api/index.js` and `frontend/vercel.json`. The committed function `maxDuration` is 120 seconds. The exact effective platform duration was not independently measured. The proxy waits 90 seconds. The browser waits 100 seconds.
 - Human traffic uses the Vercel origin. Session cookies are `Secure` and `SameSite=lax` in production. The proxy forwards each `Set-Cookie` separately, plus `Cookie` and `X-CSRF-Token`. This path was exercised in a browser during production acceptance.
-- Database: migrations `0001` through `0004` are represented. `0005_policy_conditions.sql` and `0006_policy_limit.sql` are additive local migrations and have not been applied to production. Do not contact production Supabase from this work. Apply `0005`, then `0006`, only after a backup and after stopping every build from before the conditional policy change. Start only the new build. A pre-change build ignores `conditions` and would treat a version 2 allow as unconditional. Do not roll the application back to that build while a version 2 policy exists, and do not drop `0006` in order to run a build that can insert a 101st policy. `/health` is liveness only. `/ready`, approval decisions, and authorization requests probe the `0005` columns and a compatible `0006` trigger on that call. A previous success is not reused. A disabled, moved, or replaced trigger returns HTTP 503 and does not store an allow. The process cannot stop an older binary that an operator starts later. A later inspection recorded 24 indexes and 21 constraints. RLS is enabled and forced on the nine application tables. Runtime policies exist for `agentshield_runtime`. There is no `ON DELETE CASCADE`. `0006` adds a trigger and function, not a new table.
+- Database: migrations `0001` through `0004` are represented. `0005_policy_conditions.sql` and `0006_policy_limit.sql` are additive local migrations and have not been applied to production. Do not contact production Supabase from this work. Apply `0005`, then `0006`, only after the Phase 10 runbook: stop the incompatible backend, confirm old runtime sessions have closed, take the final frozen-state backup, replace the runtime credential, then migrate as `postgres`. Apply `0005` with `psql -1` and `ON_ERROR_STOP`. Apply `0006` without a second `-1`, because that file already contains `BEGIN` and `COMMIT`. Start only the new build. A pre-change build ignores `conditions` and would treat a version 2 allow as unconditional. Do not roll the application back to that build while a version 2 policy exists, and do not drop `0006` in order to run a build that can insert a 101st policy. `/health` is liveness only and returns `{"status":"ok","service":"agentshield-api"}`. `/ready` returns `{"status":"ready"}` only when the schema probe succeeds. `/ready`, approval decisions, and authorization requests probe the `0005` columns and a compatible `0006` trigger on that call. A previous success is not reused. A disabled, moved, or replaced trigger returns HTTP 503 and does not store an allow. The process cannot stop an older binary that an operator starts later. A later inspection recorded 24 indexes and 21 constraints. RLS is enabled and forced on the nine application tables. Runtime policies exist for `agentshield_runtime`. There is no `ON DELETE CASCADE`. `0006` adds a trigger and function, not a new table.
 - The runtime role is `LOGIN`, `NOINHERIT`, `NOSUPERUSER`, `NOBYPASSRLS`, `NOCREATEDB`, `NOCREATEROLE`, and `NOREPLICATION`. `docs/supabase-runtime-role.sql` remains a template and is not itself evidence that it was executed. The live role was verified separately.
 - Ownership checks are in the API. The runtime policies allow that role's statements.
 - `GEMINI_ENABLED` is false unless an operator sets it to a true value. Explanations then use `deterministic_fallback`. Gemini does not make policy decisions.
@@ -19,17 +19,32 @@ The notes below include the original pre-deployment checklist and the historical
 
 ## Release procedure for migrations 0005 and 0006
 
-These migrations are not on production. Do not apply them from this repository during a review. When an operator does apply them, use this order.
+These migrations are not on production. Do not apply them from this repository during a review. When an operator does apply them, follow [Phase 10 deployment runbook](phase10-deployment-runbook.md). The required order is:
 
-1. Take a restorable database backup and confirm it can be read. Do not continue from an unverified backup.
-2. Stop every backend process, including workers that a platform would restart. Disable automatic restart of the build that does not read `conditions`. This application cannot stop that older binary if an operator starts it.
-3. Confirm no application connection is still checked out. A pooled connection from the old process keeps using the old code until that process exits.
-4. Apply `0005_policy_conditions.sql`, then `0006_policy_limit.sql`, as the table owner. The runtime role is not a migration role. Do not grant it `BYPASSRLS`, ownership, or the right to disable triggers.
-5. Confirm `policies` has `semantics_version`, `conditions`, and `revision`, and that `policies_limit_insert` is enabled on `policies` and calls `agentshield_reject_policy_overflow`.
-6. Start only this build. Deploy the backend before pointing the frontend at it. `GET /health` shows the process is up. `GET /ready` must return `{"status":"ready"}` before traffic is admitted. A 503 means the schema probe failed. It does not name the missing object.
-7. Create or read one version 2 policy and submit one matching and one nonmatching action. Confirm the restrictive decision is the one stored. Confirm a 101st policy for that agent is refused.
-8. Roll back the application only to a build that still enforces version 2 conditions and the collection trigger. Do not roll back to a build that ignores `conditions`. Do not drop `0006` to make an older build start. If `0005` fails before it commits, the transaction leaves the previous columns in place. If it commits and the new build is not started, keep the old build stopped and restore the backup or start this build. The `0005` downgrade script refuses to drop the columns while a conditional policy remains.
-9. Replacing the runtime database password after the old process has stopped gives a practical extra barrier: an old deployment that still has the previous password cannot open new connections. Connections that were already open stay until that process exits, so the password change is not a substitute for stopping it. An operator who installs the new password into the old deployment can still start the old binary. This review does not rotate a credential and does not change production configuration.
+1. Verify deployment controls, including Render auto-deploy disabled and the Vercel production-branch behavior.
+2. Schedule the maintenance window.
+3. Rehearse backup and isolated local restoration.
+4. Stop production writes and the incompatible backend. Disable automatic restart of that build.
+5. Confirm `agentshield_runtime` sessions have closed. A suspended HTTP service is not that proof.
+6. Create and verify the final frozen-state recovery point. A live preliminary backup is not sufficient by itself.
+7. Replace the runtime database credential with `psql` `\password`. This step is mandatory. Keep the existing `API_KEY_PEPPER`.
+8. Confirm the previous credential cannot reconnect through the session-pooler route, then close that verification connection.
+9. Confirm the replacement credential and restricted permissions, then close that verification connection.
+10. Verify the migration owner is `postgres` and verify the migration file checksums.
+11. Apply `0005_policy_conditions.sql` with `psql -1` and `ON_ERROR_STOP`.
+12. Apply `0006_policy_limit.sql` with `ON_ERROR_STOP`. Do not add `psql -1`.
+13. Confirm `policies` has `semantics_version`, `conditions`, and `revision`, and that `policies_limit_insert` is enabled on `policies` and calls `agentshield_reject_policy_overflow`. Existing rows keep revision 0. Do not delete a collection that already exceeds 100.
+14. Deploy only the approved V2 backend. Saving Render environment variables can restart the currently selected build, so select the approved commit first and keep the service suspended until migrations succeed.
+15. Require `GET /health` to return `{"status":"ok","service":"agentshield-api"}` and `GET /ready` to return `{"status":"ready"}`.
+16. Deploy the compatible V2 frontend only after readiness succeeds. If the Vercel root directory is `frontend`, the hosting output directory is `dist`, not `frontend/dist`.
+17. Run the controlled smoke tests. The 101st-policy check needs a disposable agent, paced creates, and explicit approval.
+18. Publish the release only after the deployed commit identities are confirmed. If GitHub still lacks `hackathon-submission-2026-12-05`, publish that existing tag without moving it.
+
+The runtime role is not a migration role. Do not grant it `BYPASSRLS`, ownership, or the right to disable triggers. A 503 from `/ready` means the schema probe failed. It does not name the missing object.
+
+Roll back the application only to a build that still enforces version 2 conditions and the collection trigger. Do not roll back to a build that ignores `conditions`. Do not drop `0006` to make an older build start. If `0005` fails inside the required `psql -1` transaction, the previous columns remain. If it commits and the new build is not started, keep the old build stopped and restore the backup or start this build. The `0005` downgrade script refuses to drop the columns while a conditional policy remains.
+
+Replacing the runtime password is a mandatory barrier, not an optional extra. Connections that were already open stay until that process exits, so the password change is not a substitute for stopping the old backend. Session-pooler caches do not make an old password safe. An operator who installs the new password into the old deployment can still start the old binary. This documentation change does not rotate a credential and does not change production configuration.
 
 ## Original checklist
 
@@ -57,7 +72,20 @@ Copy `backend/.env.example`. Reuse the existing `API_KEY_PEPPER` for this applic
 - `GEMINI_ENABLED=false` unless an operator later opts in. A bad Gemini setting disables explanations only. Authorization still runs.
 - `API_DOCS_ENABLED` left false so `/docs` and `/openapi.json` stay off.
 
-`/health` is the liveness check. It does not prove the database or Gemini is up.
+`/health` is the liveness check. It returns `{"status":"ok","service":"agentshield-api"}` and does not prove the database or Gemini is up. `/ready` is the readiness check.
+
+## Hosting controls for the V2 release
+
+These settings are requirements. Dashboard labels that are not recorded here must be confirmed manually. Do not invent a control.
+
+- Deploy the exact approved commit. Do not deploy a moving branch tip unless the dashboard shows that tip is the approved commit.
+- Keep Render auto-deploy disabled. Select the approved V2 commit before changing `DATABASE_URL`. Saving environment variables can restart the currently selected build.
+- Keep `REQUEST_LIMIT_PROFILE` unset. Production refuses `test`.
+- Keep `AGENTSHIELD_API_ORIGIN` server-side only. Do not prefix it with `VITE_`. Do not put it in a preview environment that can reach production data.
+- Do not deploy the V2 frontend before the V2 backend returns `/ready`.
+- While the old backend is stopped, the old frontend may still load. API writes are unavailable. That is the maintenance barrier. Do not treat a loading page as a healthy backend.
+- If Vercel production deploys from `main`, do not update `main` until the V2 backend is ready and the frontend deploy is intended.
+- Confirm manually: Vercel production branch, preview behavior, function duration, Render root directory, build command, start command, Python version, and whether the dashboard can pin an exact commit.
 
 ## Database
 

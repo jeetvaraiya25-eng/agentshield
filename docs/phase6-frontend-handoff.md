@@ -79,7 +79,7 @@ Approving a request returns HTTP 409 with `The current policy blocks this reques
 
 ## Migration and rollback
 
-The screen does not migrate the database. Operators stop every build from before conditional policies, apply `0005_policy_conditions.sql`, then `0006_policy_limit.sql`, then start only the new build. The old build ignores conditions. A version 2 allow would become an unconditional tool allow. Do not offer a rollback button that starts that build or drops the columns. The downgrade script already refuses while any conditional policy exists. Column removal is not enough to make the old build safe. `0006` rejects a 101st policy for an agent. Dropping that trigger and starting a build that inserts without the same check is not a safe rollback.
+The screen does not migrate the database. Operators follow the Phase 10 runbook: stop every build from before conditional policies, confirm old runtime sessions have closed, take the final frozen-state backup, replace the runtime credential, apply `0005_policy_conditions.sql` with `psql -1` and `ON_ERROR_STOP`, apply `0006_policy_limit.sql`, then start only the new build. The old build ignores conditions. A version 2 allow would become an unconditional tool allow. Do not offer a rollback button that starts that build or drops the columns. The downgrade script already refuses while any conditional policy exists. Column removal is not enough to make the old build safe. `0006` rejects a 101st policy for an agent. Dropping that trigger and starting a build that inserts without the same check is not a safe rollback.
 
 ## What Phase 7 should not do
 
