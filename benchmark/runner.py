@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import platform
 import subprocess
 import uuid
@@ -12,6 +11,7 @@ from typing import Any
 
 from benchmark import IMPLEMENTATION_VERSION
 from benchmark.classification import judge, process_exit
+from benchmark.provenance import metrics_fingerprint
 from benchmark.fixtures import SECRETS
 from benchmark.isolation import IsolationError, IsolationState, discard
 from benchmark.metrics import calculate, unexpected_unauthorized
@@ -329,14 +329,8 @@ def _git(root: Path) -> dict[str, Any]:
 
 
 def _fingerprint() -> str:
-    root = Path(__file__).resolve().parent
-    hasher = hashlib.sha256()
-    for path in sorted(root.rglob("*.py")):
-        if "tests" in path.parts or "__pycache__" in path.parts:
-            continue
-        hasher.update(path.relative_to(root).as_posix().encode())
-        hasher.update(path.read_bytes())
-    return hasher.hexdigest()
+    """Metrics fingerprint for a new report. See metrics-fingerprint-2."""
+    return metrics_fingerprint()
 
 
 class _Missing(Exception):

@@ -20,11 +20,24 @@ recipient-benchmark.json
   python: 3.14.8
   command: PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.recipient_benchmark
 
-The recipient file includes nine payment scenarios and one policy-collection observation. Expected decisions are declared in benchmark/recipient_benchmark.py. A verifier rejects a report that hides a failing observation or changes an expected decision.
+adversarial-benchmark.json
+  schema: phase8-adversarial-dataset-1
+  passed: 14
+  failed: 0
+  dataset fingerprint: 8871eee2a65ea13e422b4668b2aa9250e09df4157d551fdaa6a5a2b96bc14702
+  fingerprint scope: declared cases and expected outcomes, not a merged security percentage
+  command: PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.phase8_benchmark
+
+The recipient file includes nine payment scenarios and one policy-collection observation. Expected decisions are declared in the benchmark sources. A verifier rejects a report that hides a failing observation or changes an expected decision.
+
+The adversarial file records the implementation fingerprint and the frontend fingerprint of the tree that produced that run. Publishing this file adds one public download, so the frontend fingerprint of the later tree is expected to differ from the hash stored inside the file. Compare passed, failed, the dataset fingerprint, and each observation. Do not treat a later frontend hash as a rewrite of this recorded run.
 
 Reproduce from a clean checkout of this worktree:
 
   PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.argument_benchmark /tmp/argument-benchmark
   PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.recipient_benchmark /tmp/recipient-benchmark
+  PYTHONPATH=backend:sdk/src:. benchmark/.venv/bin/python -m benchmark.phase8_benchmark /tmp/adversarial-benchmark
 
-Compare source_fingerprint, passed, and failed with the files in this directory. source_fingerprint is the dataset fingerprint. It is not an application-source fingerprint. Do not merge these runs with the 100-scenario evidence set.
+Compare passed and failed with the files in this directory. source_fingerprint and dataset_fingerprint are dataset fingerprints. They are not application-source fingerprints. Do not merge these runs with the 100-scenario evidence set.
+
+Historical fingerprints recorded before frontend-fingerprint-2 and metrics-fingerprint-2 stay as they were published. The evidence verifier discloses a metrics fingerprint difference. It does not rewrite the historical report.

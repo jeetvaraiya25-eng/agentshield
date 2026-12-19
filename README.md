@@ -35,6 +35,8 @@ Hackathon README requirements and where each one is answered:
 
 AgentShield sits between an AI agent and the tools it wants to use. The agent submits each sensitive operation through the AgentShield API or the Python SDK. A deterministic policy engine answers `ALLOW`, `BLOCK`, or `REQUIRE_APPROVAL`. Execution is a second, separate request, and the backend checks the request again before a tool runs.
 
+The hackathon judges evaluated commit `cdbc06c393b0844252e84d48aabebae754763eb8`, tag `hackathon-submission-2026-12-05`. This branch is AgentShield V2. It is a later release candidate. It was not the version originally evaluated by the judges. The tools remain simulators.
+
 ### The problem
 
 An agent that can send mail, change files, move money, or read data can do real damage with one wrong call. When an agent is handed a tool directly, nothing stands between the model's output and the action.
@@ -70,6 +72,8 @@ Account creation and sign-in on the website use email and password. Google and G
 | --- | --- |
 | Agent registration and API key authentication | Each agent is registered under a user account and receives its own API key. The key is shown once. The server stores a keyed hash and a short hint, not the key. |
 | Deterministic policy engine | Per-agent rules match on tool and action. The lowest priority number wins. Equal priorities choose `BLOCK`, then `REQUIRE_APPROVAL`, then `ALLOW`. No language model takes part in the decision. |
+| Argument-aware policies | Version 2 policies add typed conditions for amount, recipient, email, path, and database fields. A matching block or approval requirement stays ahead of a broader allow. A version 2 allow that does not match does not narrow a legacy allow. |
+| Mandatory policy revision | Every policy update and delete sends the revision loaded with the policy. A missing revision is HTTP 422. A stale revision is HTTP 409 and is not retried. |
 | `ALLOW`, `BLOCK`, and `REQUIRE_APPROVAL` | The three possible decisions for a submitted action. |
 | Default deny | If no enabled policy matches, the decision is `BLOCK`. |
 | Human-in-the-loop approvals | A held action waits for the account owner. Approvals expire. Approving does not execute the action. |
@@ -143,7 +147,7 @@ Every entry below was checked against `backend/requirements.txt`, `benchmark/req
 | PostgreSQL | Database | Production database on Supabase. PostgreSQL 16 in Docker for local use. |
 | SQLAlchemy 2.1.9 | Database | ORM models, sessions, and the connection pool. |
 | psycopg 3.3.9 (`psycopg[binary]`) | Database | PostgreSQL driver. |
-| Plain SQL migration scripts | Database | Four ordered scripts in `backend/migrations`. No migration framework is used. |
+| Plain SQL migration scripts | Database | Six ordered scripts in `backend/migrations`, plus a guarded downgrade for `0005`. No migration framework is used. |
 | SQLite | Database | Automated tests, the sequential benchmark, and an optional local database. |
 | pwdlib 0.4.2 with argon2-cffi 25.1.0 | Authentication and security | Argon2 password hashing. |
 | Python standard library `hmac`, `hashlib`, `secrets` | Authentication and security | Key generation, and HMAC-SHA256 hashes of agent API keys and session secrets with a server-side pepper. |
@@ -596,7 +600,7 @@ agentshield/
 │   │   ├── schemas/            Pydantic request and response models
 │   │   ├── security/           Policy engine, credentials, execution checks, rate limits, explanations
 │   │   └── tools/              The four simulators and their registry
-│   ├── migrations/             Four ordered PostgreSQL scripts
+│   ├── migrations/             Six ordered PostgreSQL scripts and a guarded downgrade
 │   ├── tests/                  API and security tests
 │   ├── requirements.txt
 │   └── .env.example
@@ -669,16 +673,15 @@ $env:PYTHONPATH = "backend;sdk/src"
 benchmark\.venv\Scripts\python -m pytest benchmark/tests -q
 ```
 
-Results from a fresh clone of this revision:
+Results recorded for this release candidate on the working tree:
 
 | Suite | Result | Notes |
 | --- | --- | --- |
-| Backend | 338 passed, 2 skipped | Runs on a temporary SQLite database. The 2 skipped tests are opt-in local PostgreSQL tests. |
-| Frontend | 60 passed | Dashboard, proxy, public pages, and the display of the recorded snapshot. |
-| SDK | 53 passed, 2 skipped | The skipped tests need the backend packages or a local PostgreSQL test database. |
-| Benchmark self-tests | 59 passed, 1 failed | See the note below. |
-
-The one failing benchmark self-test is `test_original_expected_outcomes_match_the_committed_registry`. It reads `benchmark/scenarios.py` from the last Git commit and expects the layout that file had before the catalog grew from 44 to 100 scenarios. It is a stale check in the test harness. It is not a failed security scenario. It is listed here so the result above is not a surprise.
+| Backend SQLite | 394 passed, 3 skipped | The 3 skipped tests are the opt-in local PostgreSQL files. |
+| PostgreSQL integration, timeouts, and migration | 28 passed | 25 integration, 2 timeout, and 1 PostgreSQL migration test. The 2 SQLite migration tests already counted above are not counted again. |
+| Frontend | 65 passed | Dashboard, proxy, public pages, and the display of the recorded snapshot. |
+| SDK | 62 passed, then 1 PostgreSQL workflow passed | The PostgreSQL workflow is skipped unless `TEST_DATABASE_URL` names the local test database. |
+| Benchmark self-tests | 104 passed | Includes fingerprint regression tests. `test_export_reproduces_published_hashes` needs the untracked `benchmark/results/` files. A checkout without those files skips that test. |
 
 These suites are regression tests of the code. They are separate from the security evaluation below and must not be added to it.
 
@@ -741,7 +744,7 @@ flowchart LR
 
 - **Vercel frontend and API proxy.** Vercel installs with `npm ci`, builds with `npm run build`, and publishes `frontend/dist`. The function `frontend/api/index.js` forwards `/api` requests to the backend, so the browser stays on one origin and never calls the backend host directly. The committed function `maxDuration` is 120 seconds. The exact effective platform duration was not independently measured. The proxy waits 90 seconds. The browser waits 100 seconds.
 - **Render backend.** One FastAPI worker. The intended production runtime is Python 3.14.8. Auto-deploy is disabled, so a backend release is a manual step. Rate limits live in that one process. They reset on restart and are not shared.
-- **Supabase PostgreSQL.** The backend connects with TLS `verify-full` as the restricted role `agentshield_runtime`. The four migrations are already applied there. Do not reapply them.
+- **Supabase PostgreSQL.** The backend connects with TLS `verify-full` as the restricted role `agentshield_runtime`. Migrations `0001` through `0004` are already applied. `0005` and `0006` are not. Do not reapply `0001` through `0004`, and do not apply `0005` or `0006` until the Phase 10 runbook is followed.
 - **Cold starts.** The backend is on a free hosting tier. After a period without traffic, the first request can take much longer than usual while the service starts. If sign-in or the first page seems slow, wait and try once more. A slow or lost submit, approve, or execute request is uncertain. Read the stored record before sending it again.
 
 A public `/api/...` request keeps that endpoint. Vercel may normalize a conflicting `__agentshield_route` query so the original endpoint's normal response is returned. That normalization was observed. It is not a guarantee. Two different reserved values on `/api/index` are rejected with HTTP 400.
@@ -757,6 +760,7 @@ Production requires `ENVIRONMENT=production`, `GEMINI_ENABLED=false` unless an o
 - **At-most-once per stored action.** A stored action is executed at most once. This is not a universal exactly-once guarantee across every failure. An execution interrupted mid-flight is marked unknown and is not run again.
 - **API-level ownership isolation.** Row-level security is forced in the database, but the runtime policies allow the backend role's statements. Ownership between users is enforced by the API, not by a per-tenant database policy.
 - **Process-local rate limiting.** Request limits and the Gemini limiter live in one backend process. They reset on restart and are not shared between instances.
+- **Distributed authentication limits.** Login admission counters are process-local. They do not provide a shared lockout across more than one backend worker or instance.
 - **Browser-local notification preferences.** Notification settings are saved in the browser's local storage. They are not stored on the server and do not follow the account to another device.
 - **Gemini is unavailable in production.** Gemini is disabled there, so every explanation is the deterministic local text.
 - **Unresolved historical performance results.** The approved-payment performance runs at concurrency 2 remain unresolved: 300 attempts, 46 HTTP 200, 4 HTTP 500, and 250 HTTP 503.
@@ -764,6 +768,10 @@ Production requires `ENVIRONMENT=production`, `GEMINI_ENABLED=false` unless an o
 - **Sign-in.** Email and password only. Registration returns HTTP 409 when the email already exists.
 - **Clipboard.** Copying a new API key depends on browser permission.
 - **Distribution.** The SDK is installed from this repository. It is not on PyPI.
+- **An older binary can ignore conditions.** This build does not stop an operator from starting a pre-change binary with a valid database password. That binary treats a version 2 allow as unconditional.
+- **Readiness is checked per request.** A successful readiness check does not lock the schema for the rest of the request. Only a migration operator can change the trigger after the probe.
+- **Execution recheck is not atomic with the simulator.** A revocation that lands after the simulator starts cannot undo that call.
+- **Simulated recipients and lexical paths.** Recipient values are labels. Path checks do not inspect a real filesystem.
 
 ### Future scope
 
@@ -791,3 +799,5 @@ These are possible next steps. None of them is implemented.
 - [Hackathon presentation](docs/hackathon-presentation.md)
 - [Optional Gemini explanations](docs/gemini-integration.md)
 - [Database migrations](backend/migrations/README.md)
+- [V2 changelog](docs/v2-changelog.md)
+- [Phase 10 deployment runbook](docs/phase10-deployment-runbook.md)

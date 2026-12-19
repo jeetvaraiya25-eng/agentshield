@@ -118,3 +118,7 @@ An unsuccessful HTTP response does not prove that the underlying operation did n
 ## What is not claimed
 
 The evaluation does not prove security against every future input. It does not cover tools that never call AgentShield. It does not turn the historical HTTP 503 performance result into a pass.
+
+## AgentShield V2, kept separate
+
+The files in `frontend/public/v2-evaluation/` are post-hackathon controlled runs. They are not part of report `71ac6d44` and they are not added to the 100 scenarios. The argument-aware set, the recipient and collection set, and the adversarial set each keep their own denominator. The historical payment failures remain unresolved. The admission-control saturation run is not successful transaction throughput. The paced workload figures are local loopback measurements, not production capacity.

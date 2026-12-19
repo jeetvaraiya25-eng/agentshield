@@ -215,6 +215,7 @@ export function EvaluationPage() {
           <ul className="eval-downloads">
             <li><a className="text-link" href="/v2-evaluation/argument-benchmark.json" download>Argument-aware observations</a></li>
             <li><a className="text-link" href="/v2-evaluation/recipient-benchmark.json" download>Recipient and collection observations</a></li>
+            <li><a className="text-link" href="/v2-evaluation/adversarial-benchmark.json" download>Adversarial observations</a></li>
             <li><a className="text-link" href="/v2-evaluation/HOW-TO-VERIFY.txt" download>V2 verification instructions</a></li>
           </ul>
           <h3>Remaining limitations</h3>
